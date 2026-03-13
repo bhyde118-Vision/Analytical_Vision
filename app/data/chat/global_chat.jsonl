@@ -1,0 +1,9 @@
+{"timestamp": "2026-03-13T14:34:32.667086", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "hello"}
+{"timestamp": "2026-03-13T14:39:33.882040", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "Hey!"}
+{"timestamp": "2026-03-13T14:45:11.951539", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "hello"}
+{"timestamp": "2026-03-13T14:46:33.443451", "employee_id": 5, "full_name": "Gabby Straka", "role": "Manager", "message": "Hello"}
+{"timestamp": "2026-03-13T14:46:41.109810", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "hi gab"}
+{"timestamp": "2026-03-13T15:55:44.610562", "employee_id": 5, "full_name": "Gabby Straka", "role": "Manager", "message": "Hi"}
+{"timestamp": "2026-03-13T19:48:48.180118", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "Test"}
+{"ts": "2026-03-13T19:59:14.678475", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "Tester"}
+{"ts": "2026-03-13T20:04:41.664690", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "Hello!"}

@@ -1,0 +1,389 @@
+app:
+  name: "Analytical Vision v2"
+  environment: "production"
+  headless: true
+  venue_mode: "nightlife"
+  timezone: "America/New_York"
+
+venue:
+  venue_id: "venue_tiki_bar_001"
+  company_name: "TIKI BAR"
+  display_name: "TIKI BAR"
+  default_floor_id: "floor_main"
+  default_area_id: "area_main_room"
+
+database:
+  engine: "sqlite"
+  sqlite_path: "data/app.db"
+  enable_postgresql_future: true
+
+network:
+  lan_only: true
+  allow_remote_access: false
+  api_enabled: true
+  api_host: "0.0.0.0"
+  api_port: 8090
+  public_status_future_sync: false
+
+security:
+  master_admin_password: "CHANGE_ME"
+  manager_station_login_required: true
+  pin_unlock_window_seconds: 15
+  audit_logging_enabled: true
+
+features:
+  occupancy_enabled: true
+  incidents_enabled: true
+  hotlist_enabled: true
+  map_enabled: true
+  alerts_enabled: true
+  reports_enabled: true
+  exports_enabled: true
+  backup_restore_enabled: true
+  public_status_api_enabled: false
+  cloud_sync_enabled: false
+  demographic_placeholders_enabled: true
+  detect_person_enabled: true
+
+runtime:
+  max_cameras_supported: 6
+  offhours_suspend: true
+  startup_precheck: true
+  auto_create_daily_backup: true
+
+vision:
+  model_path: "assets/models/yolov8n.pt"
+  tracker_config_path: "assets/models/bytetrack.yaml"
+  target: "human"
+  confidence_threshold: 0.15
+  debounce_frames: 1
+  min_area: 1500
+  max_area: 800000
+  device: "cpu"
+  imgsz: 640
+  max_fps: 8
+  frame_skip: 2
+  torch_threads: 1
+
+business_hours:
+  enabled: true
+  start_hour: 10
+  end_hour: 2
+  clear_headcount_minutes_after_close: 10
+  start_lead_minutes: 3
+  stop_lag_minutes: 10
+  business_day_mode: true
+
+backup:
+  enabled: true
+  backup_root: "data/backups"
+  scheduled_daily_backup: true
+  auto_backup_before_restore: true
+  warn_if_last_backup_older_than_days: 7
+  critical_if_last_backup_older_than_days: 30
+
+retention:
+  incidents_days: 180
+  debug_logs_days: 30
+  occupancy_history_days: 90
+  backup_daily_keep: 7
+  backup_weekly_keep: 4
+  backup_monthly_keep: 6
+
+notifications:
+  email_enabled: true
+  sms_enabled: true
+  quiet_hours_suppress_all: true
+  managers_receive_alerts: true
+
+exports:
+  enabled: true
+  export_root: "data/exports"
+  scheduled_daily_export: true
+  manual_export_enabled: true
+  business_day_exports: true
+
+  csv:
+    enabled: true
+    folder_name: "csv"
+
+  excel:
+    enabled: true
+    folder_name: "excel"
+
+  google_sheets:
+    enabled: false
+    credentials_file: "assets/creds/creds.json"
+    sheet_id: "1j5oMT55BC29t2ejBGfyU1kDP2yfVaQrNlG9b8hAjwQg"
+    test_on_startup: false
+
+    tabs:
+      occupancy_summary:
+        enabled: true
+        sheet_name: "Occupancy Summary"
+      tripwire_events:
+        enabled: true
+        sheet_name: "Tripwire Events"
+      incidents:
+        enabled: true
+        sheet_name: "Incidents"
+      alerts:
+        enabled: true
+        sheet_name: "Alerts"
+      hotlist_history:
+        enabled: false
+        sheet_name: "Hotlist History"
+      camera_health:
+        enabled: false
+        sheet_name: "Camera Health"
+      backup_status:
+        enabled: false
+        sheet_name: "Backup Status"
+
+manager_station:
+  enabled: true
+  theme: "dark"
+  start_page: "overview"
+  show_overview_cards: true
+  show_backup_status: true
+  show_camera_health: true
+  allow_fullscreen_camera: true
+  events_page_enabled: true
+  coordinate_tool_enabled: true
+  direction_overlay_enabled: true
+  map_editor_enabled: true
+
+display: #for cameraview page
+  show_tripwire: true
+  show_detection_boxes: true
+  show_tails: true
+  tail_length: 4
+  show_id: true
+
+colors:
+  tripwire: "orange"
+  arrow: "cyan"
+  tail: "green"
+  box: "purple"
+  ID.box: "blue"
+
+web:
+  enabled: true
+  framework: "streamlit"
+  host: "0.0.0.0"
+  port: 8081
+  external_url: "auto"
+  refresh_interval_seconds: 3
+  phone_mode_enabled: true
+  pin_protected_adjustments: true
+  show_headcount_chart: true
+
+  refresh:
+    home_seconds: 1
+    incidents_seconds: 5
+    active_incidents_seconds: 5
+    hotlist_seconds: 10
+    global_chat_seconds: 5
+    enable_manual_refresh: true
+
+  auth:
+    pin_login_enabled: true
+    require_employee_active: true
+    session_timeout_minutes: 120
+    remember_employee_name: true
+    log_access_attempts: true
+    target_app_name: "streamlit_web"
+
+  navigation:
+    order:
+      - home
+      - incidents
+      - hotlist
+      - active_incidents
+      - global_chat
+
+    enabled:
+      home: true
+      incidents: true
+      hotlist: true
+      active_incidents: true
+      global_chat: true
+
+  permissions:
+    headcount_adjust_roles: ["Admin", "Manager", "Security"]
+    incident_create_roles: ["Admin", "Manager", "Bartender", "Security"]
+    incident_update_roles: ["Admin", "Manager",  "Bartender", "Barback", "Security"]
+    hotlist_view_roles: ["Admin", "Manager", "Security", "ReadOnly"]
+    hotlist_edit_roles: ["Admin", "Manager", "Security"]
+    chat_view_roles: ["Admin", "Manager",  "Bartender", "Barback", "Security"]
+    chat_post_roles: ["Admin", "Manager",  "Bartender", "Barback", "Security"]
+    chat_delete_roles: ["Admin", "Manager"]
+
+  ui:
+    default_page: "home"
+    show_area_cards: true
+    show_venue_total_card: true
+    show_active_incidents_preview: true
+    show_hotlist_preview: false
+    show_chat_preview: true
+
+  capacity_colors:
+    green_max_percent: 60
+    yellow_max_percent: 90
+    red_max_percent: 100
+
+  incidents:
+    show_offender_field: true
+    show_printable_toggle: true
+    allow_note_append: true
+
+  hotlist:
+    allow_add: true
+    allow_archive: true
+    default_status_label: "banned"
+    default_risk_color: "red"
+
+  chat:
+    enabled: true
+    show_role_badges: true
+    max_messages_default: 100
+    allow_pinned_messages: true
+    allow_delete: true
+    allow_readonly_view: true
+
+
+debug:
+  debug_mode: true
+  show_fps: true
+  show_clock: true
+  display_enter_exit: true
+  log_critical_errors: true
+  camera_test_page_enabled: true
+
+floors:
+  - floor_id: "floor_main"
+    name: "Main Floor"
+    sort_order: 1
+    map_image: "assets/maps/default_floor.png"
+
+
+areas:
+  - area_id: "area_main_room"
+    floor_id: "floor_main"
+    name: "Main Room"
+    area_type: "dance_floor"
+    max_capacity: 50
+    polygon_points: []
+    enabled: true
+
+  - area_id: "area_patio"
+    floor_id: "floor_main"
+    name: "Patio"
+    area_type: "patio"
+    max_capacity: 25
+    polygon_points: [ ]
+    enabled: false
+
+area_groups:
+  - group_id: "group_venue_total"
+    name: "Venue Total"
+    mode: "shared_area"
+    member_area_ids:
+      - "area_main_room"
+      - "area_patio"
+
+transitions:
+  #place them here, this is for multi-room logic
+  - transition_id: "main_room_to_patio"
+    camera_id: "cam_02"
+    source_area_id: "area_main_room"
+    destination_area_id: "area_patio"
+    enter_direction: "enter"
+    enabled: false
+
+cameras:
+  - camera_id: "cam_01"
+    enabled: true
+    name: "Main Door"
+    stream_url: "rtsp://admin:Password1@10.0.0.80/Analytic/media.smp"
+    assigned_area_id: "area_main_room"
+    floor_id: "floor_main"
+    resolution: [640, 480]
+    fps: 0
+    buffer_size: 1
+    drop_frame_threshold_ms: 250
+    detector_override:
+      device: "cpu"
+      imgsz: 640
+      max_fps: 8
+    tripwire:
+      start_point: [330, 150]
+      end_point: [335, 408]
+      direction: "vertical"
+      side: "right_to_left"
+      min_cross_interval_sec: 0.5
+      min_displacement_px: 6
+
+  - camera_id: "cam_02"
+    enabled: false
+    name: "Patio Door"
+    stream_url: "rtsp://admin:Password1@10.0.0.80/Analytic/media.smp"
+    assigned_area_id: "area_patio"
+    floor_id: "floor_main"
+    resolution: [ 640, 480 ]
+    fps: 0
+    buffer_size: 1
+    drop_frame_threshold_ms: 250
+    detector_override:
+      device: "cpu"
+      imgsz: 640
+      max_fps: 8
+    tripwire:
+      start_point: [ 540, 150 ]
+      end_point: [ 540, 408 ]
+      direction: "vertical"
+      side: "right_to_left"
+      min_cross_interval_sec: 0.5
+      min_displacement_px: 6
+
+employees_seed:
+  - full_name: "Brian Hyde"
+    role: "Admin"
+    username: "bhyde"
+    pin: "1234"
+    active: true
+
+  - full_name: "Manager TBD"
+    role: "Manager"
+    username: "manager"
+    pin: "2345"
+    active: true
+
+  - full_name: "Lead Security"
+    role: "Security"
+    pin: "3456"
+    active: true
+
+  - full_name: "Bouncer TBD"
+    role: "ReadOnly"
+    pin: "4567"
+    active: true
+
+public_status_api_future:
+  enabled: false
+  sync_mode: "outbound_only"
+  payload_fields:
+    - venue_id
+    - display_name
+    - current_headcount
+    - venue_capacity
+    - capacity_percent
+    - crowd_state
+    - open_status
+    - system_online
+    - last_update_time
+  crowd_thresholds:
+    slow_max_percent: 34
+    moderate_max_percent: 74
+    busy_max_percent: 94
+    at_capacity_max_percent: 100

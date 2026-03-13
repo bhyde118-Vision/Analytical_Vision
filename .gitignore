@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Local env
+.env
+
+# Database
+data/*.db
+data/*.sqlite3
+
+# Logs
+logs/*.log
+logs/archive/*
+
+# Exports / backups
+data/exports/*
+data/backups/*
+!data/exports/.gitkeep
+!data/backups/.gitkeep
+
+# Uploads / generated files
+data/uploads/*
+data/incidents/*
+data/hotlist/*
+!data/uploads/.gitkeep
+!data/incidents/.gitkeep
+!data/hotlist/.gitkeep
+
+# Assets that are customer/local
+assets/creds/creds.json
+assets/models/*.pt
+assets/maps/*
+!assets/maps/.gitkeep
+
+# IDE
+.vscode/
+.idea/

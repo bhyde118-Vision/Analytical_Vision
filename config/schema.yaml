@@ -1,0 +1,16 @@
+required_top_level_keys:
+  - app
+  - venue
+  - database
+  - features
+  - runtime
+  - vision
+  - business_hours
+  - backup
+  - retention
+  - exports
+  - manager_station
+  - web
+  - floors
+  - areas
+  - cameras

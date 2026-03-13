@@ -1,0 +1,163 @@
+===============================================================================
+                ANALYTICAL VISION SOFTWARE LICENSE
+===============================================================================
+
+                    Copyright © 2025 Brian J Hyde
+                    AnalyticalVisionad@gmail.com
+                         All Rights Reserved
+
+                             June 2025
+
+
+SOFTWARE LICENSE
+
+This software, known as "Analytical Vision", is the intellectual property of Brian J Hyde.
+
+Permission is granted to use this software for personal, educational,
+or internal business purposes subject to the following conditions:
+
+1. This software may not be sold, sublicensed, distributed commercially,
+   or incorporated into a commercial product without explicit written
+   permission from the copyright holder.
+
+2. Redistribution of the software must retain this license notice and
+   all third-party attribution notices.
+
+3. Modified versions of the software must clearly document any changes
+   made from the original source.
+
+4. The author retains all ownership rights to the software and its
+   associated intellectual property.
+
+=============================================================================================================
+                                               FOR COMMERCIAL USE:
+=============================================================================================================
+For any commercial use of this Software, please contact the copyright holder (Brian J Hyde)
+to obtain a separate commercial license: CONTACT BELOW
+
+                                        Brian J Hyde
+                                    Brianjhyde1@gmail.com
+                                        508-524-5480
+
+
+
+=============================================================================================================
+                                                DISCLAIMER
+=============================================================================================================
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+===============================================================================
+THIRD PARTY SOFTWARE ATTRIBUTIONS
+===============================================================================
+
+Analytical Vision incorporates several open-source libraries. Each component
+remains the property of its respective authors and is licensed under its
+original license terms.
+
+
+YOLOv8 – Object Detection Framework
+Copyright (C) Ultralytics
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0)
+https://github.com/ultralytics/ultralytics
+
+
+SORT – Simple Online Realtime Tracking
+Copyright (C) 2016–2020 Alex Bewley
+Licensed under the GNU General Public License
+https://github.com/abewley/sort
+
+
+OpenCV – Computer Vision Library
+Copyright (C) OpenCV Foundation
+Licensed under the Apache License 2.0
+https://opencv.org
+
+
+NumPy – Scientific Computing Library
+Copyright (C) NumPy Developers
+Licensed under the BSD License
+https://numpy.org
+
+
+Pandas – Data Analysis Library
+Copyright (C) Pandas Development Team
+Licensed under the BSD 3-Clause License
+https://pandas.pydata.org
+
+
+Pillow – Python Imaging Library Fork
+Copyright (C) Pillow Contributors
+Licensed under the Historical Permission Notice and Disclaimer (HPND)
+https://python-pillow.org
+
+
+SQLite – Embedded Database Engine
+SQLite is released into the Public Domain
+https://www.sqlite.org
+
+
+SQLAlchemy – SQL Toolkit and ORM
+Copyright (C) SQLAlchemy Authors
+Licensed under the MIT License
+https://www.sqlalchemy.org
+
+
+Alembic – Database Migration Tool
+Copyright (C) SQLAlchemy Authors
+Licensed under the MIT License
+https://alembic.sqlalchemy.org
+
+
+FastAPI – Web Framework
+Copyright (C) Sebastián Ramírez
+Licensed under the MIT License
+https://fastapi.tiangolo.com
+
+
+Uvicorn – ASGI Server
+Copyright (C) Uvicorn Contributors
+Licensed under the BSD License
+
+
+Streamlit – Data Application Framework
+Copyright (C) Streamlit Inc.
+Licensed under the Apache License 2.0
+https://streamlit.io
+
+
+PySide6 – Qt for Python
+Copyright (C) The Qt Company Ltd.
+Licensed under the GNU Lesser General Public License v3 (LGPL-3.0)
+
+
+PyYAML – YAML Parser
+Copyright (C) Kirill Simonov
+Licensed under the MIT License
+
+
+python-dotenv – Environment Variable Loader
+Licensed under the BSD License
+
+
+Pydantic – Data Validation Library
+Copyright (C) Samuel Colvin and Contributors
+Licensed under the MIT License
+
+
+google-auth – Google Authentication Library
+Copyright (C) Google LLC
+Licensed under the Apache License 2.0
+
+
+gspread – Google Sheets API Wrapper
+Copyright (C) Burnash and Contributors
+Licensed under the MIT License
+
+
+LAP – Linear Assignment Problem Solver
+Licensed under the BSD License

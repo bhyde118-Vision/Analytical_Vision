@@ -1,0 +1,14 @@
+report_templates:
+  daily_summary:
+    title: "Daily Summary"
+    sections:
+      - occupancy
+      - incidents
+      - alerts
+
+  incident_report:
+    title: "Incident Report"
+    sections:
+      - incident_details
+      - notes
+      - photos

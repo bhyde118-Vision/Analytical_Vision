@@ -1,0 +1,12 @@
+feature_defaults:
+  occupancy_enabled: true
+  incidents_enabled: true
+  hotlist_enabled: true
+  map_enabled: true
+  alerts_enabled: true
+  reports_enabled: true
+  exports_enabled: true
+  backup_restore_enabled: true
+  public_status_api_enabled: false
+  cloud_sync_enabled: false
+  demographic_placeholders_enabled: true

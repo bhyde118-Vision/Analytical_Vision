@@ -1,0 +1,12 @@
+alert_templates:
+  occupancy_threshold:
+    subject: "[Analytical Vision] Occupancy Alert"
+    body: "Occupancy threshold reached for {scope_name}."
+
+  major_incident:
+    subject: "[Analytical Vision] Major Incident"
+    body: "A major incident was reported in {area_name}: {incident_title}"
+
+  backup_stale:
+    subject: "[Analytical Vision] Backup Warning"
+    body: "Backups are stale for venue {venue_name}."

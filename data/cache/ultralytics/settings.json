@@ -1,0 +1,20 @@
+{
+  "settings_version": "0.0.6",
+  "datasets_dir": "C:\\Users\\admin\\Desktop\\Bar_Angel\\AnalyticalVision_v2\\datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "2c2e1fc019a8db5a77aa18475776a14e96ef076147e1575f3b3265b34576f181",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "hub": true,
+  "mlflow": true,
+  "neptune": true,
+  "raytune": true,
+  "tensorboard": true,
+  "wandb": true,
+  "vscode_msg": true
+}

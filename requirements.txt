@@ -1,0 +1,17 @@
+alembic==1.13.2
+fastapi==0.115.0
+google-auth==2.35.0
+gspread==6.1.2
+numpy==1.26.4
+opencv-python==4.10.0.84
+pandas==2.2.2
+Pillow==10.4.0
+pydantic==2.8.2
+PySide6==6.7.2
+python-dotenv==1.0.1
+PyYAML==6.0.2
+SQLAlchemy==2.0.32
+streamlit==1.38.0
+ultralytics==8.3.0
+uvicorn==0.30.6
+lap==0.5.13

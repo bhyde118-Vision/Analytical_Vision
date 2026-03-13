@@ -1,0 +1,4 @@
+{"ts": "2026-03-13T14:10:56.292371", "employee_id": null, "full_name": "Gabby Straka", "role": "Manager", "message": "Hello!"}
+{"ts": "2026-03-13T14:11:06.342899", "employee_id": null, "full_name": "Brian Hyde", "role": "Admin", "message": "how are we?"}
+{"ts": "2026-03-13T20:39:01.448705", "employee_id": 6, "full_name": "Bar Tender", "role": "Bartender", "message": "test"}
+{"ts": "2026-03-13T20:39:10.707476", "employee_id": 1, "full_name": "Brian Hyde", "role": "Admin", "message": "Test"}

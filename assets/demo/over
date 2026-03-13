@@ -1,0 +1,441 @@
+ANALYTICAL VISION V2 — MASTER CONTEXT SHEET
+Last updated: 2026-03-12
+Project owner: Brian Hyde
+
+PURPOSE
+This file is meant to be pasted into a fresh chat or stored as a project source so work can continue without losing architectural context.
+
+==================================================
+1) PROJECT SUMMARY
+==================================================
+
+Analytical Vision v2 is a local, YAML-driven AI occupancy and venue operations platform for nightlife / hospitality venues.
+
+Current major capabilities implemented:
+- SQLite-backed v2 data model
+- seeded venue / floor / area / camera / tripwire structure
+- live camera preview in Manager Station
+- YOLO person detection
+- ByteTrack-based tracking with IDs
+- live tails and ID overlays
+- tripwire crossing detection
+- enter / exit event creation
+- venue total counting
+- area counting
+- area-to-area transition logic
+- live Overview page refresh
+- Events page showing occupancy events
+- Map Builder page with:
+  - floor map image
+  - area polygons
+  - polygon editing
+  - area selection by clicking polygon
+  - map object placement (camera, door, tripwire, stairs, exit)
+  - object selection, dragging, rename, delete
+  - live area count badges on polygons
+  - event flash on active area / object layer
+  - view-only vs edit mode controlled by YAML
+
+Important user preference:
+- Everything should stay YAML/config driven whenever possible.
+- Full-file replacements are preferred over partial snippets.
+- Keep runtime and architecture modular.
+- Do not go off script from YAML.
+- The user likes production-ready structure, not quick hacks.
+
+==================================================
+2) USER INTENT / PRODUCT DIRECTION
+==================================================
+
+Main target product:
+- AI occupancy / tripwire / area analytics system for bars, clubs, venues, businesses
+- local-first
+- eventually supports website / API / public status / fleet view of active systems
+- should support 1 area, 2 area, and later multi-area / multi-floor
+- system should understand venue entry/exit and area-to-area transitions
+- map should become an operational console, but map editing should remain organized by layers
+
+Current development direction:
+- finish incident workflow next
+- incidents are mainly created from Streamlit / phone workflow, not Manager Station
+- Manager Station incident pages should focus on:
+  - showing all incidents
+  - incident template / configuration / selector settings for what phone users see
+  - reviewing, filtering, and managing incidents
+- Map does NOT need full incident creation on map
+- Map only needs incident indicators / counts later, not full incident entry
+- Floor is already implied by area, so incident creation/config does not need separate floor selection if area is chosen
+
+==================================================
+3) CURRENT YAML SHAPE (IMPORTANT)
+==================================================
+
+Current YAML sections in use include:
+
+app
+venue
+database
+network
+security
+features
+runtime
+vision
+business_hours
+backup
+retention
+notifications
+exports
+manager_station
+display
+colors
+web
+debug
+floors
+areas
+area_groups
+transitions
+cameras
+employees_seed
+public_status_api_future
+
+Current example values the user is working with:
+- venue.display_name = TIKI BAR
+- default_floor_id = floor_main
+- default_area_id = area_main_room
+
+Important manager station YAML flags:
+manager_station:
+  enabled: true
+  theme: "dark"
+  start_page: "overview"
+  show_overview_cards: true
+  show_backup_status: true
+  show_camera_health: true
+  allow_fullscreen_camera: true
+  events_page_enabled: true
+  coordinate_tool_enabled: true
+  direction_overlay_enabled: true
+  map_editor_enabled: true
+
+Important display YAML flags:
+display:
+  show_tripwire: true
+  show_detection_boxes: true
+  show_tails: true
+  tail_length: 4
+  show_id: true
+
+Important colors YAML flags:
+colors:
+  tripwire: "orange"
+  arrow: "cyan"
+  tail: "green"
+  box: "purple"
+  ID.box: "blue"
+
+Important vision YAML flags:
+vision:
+  model_path: "assets/models/yolov8n.pt"
+  tracker_config_path: "assets/models/bytetrack.yaml"
+  target: "human"
+  confidence_threshold: 0.15
+  debounce_frames: 1
+  min_area: 1500
+  max_area: 800000
+  device: "cpu"
+  imgsz: 640
+  max_fps: 8
+  frame_skip: 2
+  torch_threads: 1
+
+Important current floor / area structure:
+floors:
+  - floor_id: "floor_main"
+    name: "Main Floor"
+    sort_order: 1
+    map_image: "assets/maps/default_floor.png"
+
+areas:
+  - area_id: "area_main_room"
+    floor_id: "floor_main"
+    name: "Main Room"
+    area_type: "dance_floor"
+    max_capacity: 50
+    polygon_points: []
+    enabled: true
+
+  - area_id: "area_patio"
+    floor_id: "floor_main"
+    name: "Patio"
+    area_type: "patio"
+    max_capacity: 25
+    polygon_points: []
+    enabled: true
+
+Current area group:
+area_groups:
+  - group_id: "group_venue_total"
+    name: "Venue Total"
+    mode: "shared_area"
+    member_area_ids:
+      - "area_main_room"
+      - "area_patio"
+
+Current transitions example:
+transitions:
+  - transition_id: "main_to_patio"
+    enabled: true
+    camera_id: "cam_02"
+    source_area_id: "area_main_room"
+    destination_area_id: "area_patio"
+    forward_direction: "enter"
+
+Current cameras example:
+cameras:
+  - camera_id: "cam_01"
+    enabled: true
+    name: "Main Door"
+    assigned_area_id: "area_main_room"
+    floor_id: "floor_main"
+    tripwire:
+      start_point: [330, 150]
+      end_point: [335, 408]
+      direction: "vertical"
+      side: "right_to_left"
+      min_cross_interval_sec: 0.5
+      min_displacement_px: 6
+
+  - camera_id: "cam_02"
+    enabled: true
+    name: "Patio Door"
+    assigned_area_id: "area_patio"
+    floor_id: "floor_main"
+    tripwire:
+      start_point: [540, 150]
+      end_point: [540, 408]
+      direction: "vertical"
+      side: "right_to_left"
+      min_cross_interval_sec: 0.5
+      min_displacement_px: 6
+
+==================================================
+4) CURRENT IMPLEMENTED FUNCTIONAL STATE
+==================================================
+
+BOOTSTRAP / DATA
+- App bootstraps successfully
+- services load successfully
+- status lines print in terminal
+- venue and services seed correctly
+- seed logic was updated so existing DB rows get updated from YAML, not just inserted once
+- floor map image path now needs DB/YAML sync awareness
+
+VISION / TRACKING
+- camera preview is working
+- YOLO detections are working
+- ByteTrack integration is working
+- tracker wrapper had to be adapted because installed Ultralytics version differed from assumptions
+- tails now render
+- IDs now render
+- tail length can be limited from YAML
+
+TRIPWIRE / COUNTING
+- tripwire engine works
+- occupancy events are being written
+- events page reflects new crossings
+- venue total updates
+- area totals update
+- transition engine exists and supports source->destination and reverse flow
+- venue total remains unchanged for transitions
+- area counts move correctly across transitions
+
+OVERVIEW PAGE
+- live refresh implemented
+- venue total card works
+- crowd state card works
+- active incidents / camera health / last backup / last event cards exist
+- area cards were added and area names were fixed by joining AreaCount to Area in service layer
+
+MAP BUILDER
+- floor image renders
+- polygons can be created and saved
+- polygon vertices can be dragged
+- all floor polygons can be shown at once
+- clicking polygon selects area
+- area counts show on polygons
+- map object layers exist
+- map objects can be placed, dragged, renamed, deleted
+- map objects currently include: camera, door, tripwire, stairs, exit
+- map can flash white on event activity
+- map_editor_enabled controls whether user can edit or only view
+
+==================================================
+5) MAJOR IMPLEMENTATION LESSONS / GOTCHAS
+==================================================
+
+1. The project is sensitive to partial file corruption.
+   - Full-file replacements are safer than snippets.
+
+2. The installed Ultralytics / ByteTrack version differed from idealized examples.
+   - BYTETracker required adaptation:
+     - config file must be parsed into namespace-like args
+     - tracker output may be ndarray rows rather than objects
+     - update signature differed from assumptions
+   - keep wrappers defensive
+
+3. DB values can override YAML if seed code only inserts and does not update existing rows.
+   - This especially affected floor map image path.
+
+4. The user values:
+   - full-file sends
+   - methodical progression
+   - YAML fidelity
+   - modular architecture
+   - production feel
+
+5. The map page is becoming large.
+   - future map additions should be moved into helper / renderer files instead of bloating the page further
+
+==================================================
+6) IMPORTANT USER PREFERENCES
+==================================================
+
+- Always prefer full files when changing implementation files.
+- Keep YAML as source of truth whenever possible.
+- Keep UI clean and condensed.
+- User likes methodical progression: finish one layer before moving on.
+- Map editing should be layered and organized.
+- Do not make incidents on desktop map; incident creation is primarily phone / Streamlit side.
+- Manager Station incident page should be more like:
+  - incident review / list
+  - incident settings/template/config for what Streamlit users see
+- The user wants operational polish, not just backend correctness.
+
+==================================================
+7) WHAT SHOULD HAPPEN NEXT
+==================================================
+
+NEXT FEATURE AREA: INCIDENT WORKFLOW
+
+Do NOT continue bloating the map page first.
+Map is "good for now."
+
+Incident workflow direction:
+- Area is enough; floor does not need separate selection because floor comes from area.
+- Manager Station incident area should not be a map-entry workflow.
+- Manager Station should focus on:
+  1. all incidents list / review
+  2. template/config page for incident options shown to Streamlit/phone users
+
+Recommended next implementation order:
+1. Upgrade / refine incidents page in Manager Station
+2. Add incident configuration/template support
+   - categories
+   - statuses
+   - severity/priority options
+   - maybe quick toggles for phone-side forms
+3. Make incident list powerful
+   - search
+   - filters
+   - by area
+   - by status
+   - by date
+4. Later add incident count indicator to map via separate layer/helper file
+   - not direct incident creation on map
+   - maybe just per-area incident count or active incident marker
+
+==================================================
+8) STRONGLY RECOMMENDED FILES TO HAVE AVAILABLE IN THE NEW CHAT
+==================================================
+
+At minimum, upload or paste these files if continuing implementation:
+
+CORE / BOOTSTRAP
+- run.py
+- app/bootstrap/startup.py
+- app/bootstrap/dependency_container.py
+
+CONFIG / SEED / DB
+- config/config.yaml
+- app/db/seed.py
+- app/db/models/__init__.py
+- app/db/models/area.py
+- app/db/models/floor.py
+- app/db/models/camera.py
+- app/db/models/tripwire.py
+- app/db/models/occupancy_event.py
+- app/db/models/area_count.py
+- app/db/models/venue_count.py
+- app/db/models/incident.py
+- app/db/models/incident_category.py
+- app/db/models/incident_note.py
+- app/db/models/map_object.py
+- app/db/session.py
+- app/db/base.py
+
+SERVICES
+- app/services/occupancy_service.py
+- app/services/map_service.py
+- app/services/camera_service.py
+- app/services/incident_service.py
+- app/services/settings_service.py
+
+RUNTIME / VISION
+- app/runtime/pipeline_manager.py
+- app/runtime/camera_worker.py
+- app/vision/analytics/tripwire_engine.py
+- app/vision/analytics/transition_engine.py
+- app/vision/detection/yolo_detector.py
+- app/vision/tracking/bytetrack_wrapper.py
+- app/vision/camera/stream_capture.py
+
+MANAGER STATION UI
+- app/ui/manager_station/app.py
+- app/ui/manager_station/pages/overview_page.py
+- app/ui/manager_station/pages/events_page.py
+- app/ui/manager_station/pages/incidents_page.py
+- app/ui/manager_station/pages/incident_search_page.py
+- app/ui/manager_station/pages/map_builder_page.py
+- app/ui/manager_station/pages/camera_view_page.py
+- app/ui/manager_station/widgets/stat_card.py
+
+WEB / STREAMLIT SIDE (for future incident workflow alignment)
+- app/ui/web/Home.py
+- app/ui/web/pages/04_Incident_Report.py
+- any Streamlit incident-related components if they exist
+
+ASSETS / SUPPORTING FILES
+- assets/maps/default_floor.png
+- assets/models/yolov8n.pt
+- assets/models/bytetrack.yaml
+- Vision logo/icon files if UI polish matters
+
+==================================================
+9) IF ONLY A SMALL SUBSET CAN BE UPLOADED
+==================================================
+
+If only a few files are uploaded, the most important for continuing at incidents are:
+
+- config/config.yaml
+- app/services/incident_service.py
+- app/db/models/incident.py
+- app/db/models/incident_category.py
+- app/db/models/incident_note.py
+- app/ui/manager_station/pages/incidents_page.py
+- app/ui/web/pages/04_Incident_Report.py
+- app/bootstrap/dependency_container.py
+
+==================================================
+10) NOTES FOR THE NEXT ASSISTANT
+==================================================
+
+- The user is Brian Hyde.
+- Continue methodically.
+- Prefer production-quality structure over hacks.
+- Send full files whenever feasible.
+- Respect the current YAML design.
+- The product is already at a meaningful milestone; avoid destabilizing working pieces unnecessarily.
+- Incidents are the next area, not more map growth.
+- For future map incident overlays, split rendering into helper files/modules instead of continuing to expand map_builder_page.py.
+
+END OF MASTER CONTEXT SHEET
