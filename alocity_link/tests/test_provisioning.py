@@ -12,52 +12,7 @@ from alocity_link.models import AlocityUser, VendorRecord
 from alocity_link.provisioning import Provisioner
 from alocity_link.schema import set_value
 from alocity_link.state_store import StateStore
-
-
-class FakeClient:
-    """Records what would have been sent, and can be told to fail for one resident."""
-
-    def __init__(self) -> None:
-        self.created: list[dict[str, Any]] = []
-        self.associations: list[tuple[str, list[str]]] = []
-        self.invitations: list[str] = []
-        self.credentials: list[str] = []
-        self.deleted: list[str] = []
-        self.next_ids: list[str] = []
-        self.fail_create_for: set[str] = set()
-        self.fail_invite_for: set[str] = set()
-        self.credential_failures: dict[str, ApiError] = {}
-
-    def create_user(self, body: dict[str, Any]) -> str:
-        email = body["email"]
-        if email in self.fail_create_for:
-            raise ApiError("rejected", status_code=200, event_codes=["error_email_already_used"])
-        self.created.append(body)
-        return self.next_ids.pop(0) if self.next_ids else f"id-{len(self.created)}"
-
-    def associate_users_with_group(self, group_id: str, user_ids: list[str]) -> None:
-        self.associations.append((group_id, list(user_ids)))
-
-    def create_selfie_invitation(self, user_id: str, **_kwargs: Any) -> None:
-        if user_id in self.fail_invite_for:
-            raise ApiError("invitation failed", status_code=200, event_codes=["error_generic"])
-        self.invitations.append(user_id)
-
-    def create_mobile_credential(self, user_id: str) -> None:
-        failure = self.credential_failures.get(user_id)
-        if failure is not None:
-            raise failure
-        self.credentials.append(user_id)
-
-    def delete_user(self, user_id: str) -> None:
-        self.deleted.append(user_id)
-
-    def resolve_group_id(self, *, group_id: str | None, group_name: str | None) -> str:
-        return group_id or "765"
-
-
-def record(email: str, first: str = "Test", last: str = "Resident") -> VendorRecord:
-    return VendorRecord(first_name=first, last_name=last, email=email, phone="+19545550100")
+from conftest import FakeClient, record
 
 
 @pytest.fixture

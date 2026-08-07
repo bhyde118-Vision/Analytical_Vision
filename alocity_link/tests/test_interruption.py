@@ -18,7 +18,7 @@ from alocity_link.schema import set_value
 from alocity_link.scheduler import Engine
 from alocity_link.state_store import StateStore
 from alocity_link.tools import mock_alocity
-from tests.test_provisioning import FakeClient, record
+from conftest import FakeClient, record
 
 
 @pytest.fixture

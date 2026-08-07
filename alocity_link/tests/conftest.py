@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,6 +17,8 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from alocity_link import paths  # noqa: E402
+from alocity_link.errors import ApiError  # noqa: E402
+from alocity_link.models import VendorRecord  # noqa: E402
 from alocity_link.schema import default_config, set_value  # noqa: E402
 
 SAMPLE_CSV = """member#,surname,given name,phone,alt.phone,email addr
@@ -61,3 +64,59 @@ def export_file(home: Path) -> Path:
     target = home / "sample_data" / "WI_EXPORT_20260806.csv"
     target.write_text(SAMPLE_CSV, encoding="utf-8")
     return target
+
+
+# --------------------------------------------------------------------------------------
+# Shared test doubles
+# --------------------------------------------------------------------------------------
+#
+# These live here rather than in a test module because pytest guarantees conftest is
+# importable however the suite is invoked. A test module importing another one
+# (``from tests.test_provisioning import ...``) works under ``python -m pytest``, which
+# puts the working directory on the path, and fails under a bare ``pytest`` — which is
+# what CI runs.
+
+class FakeClient:
+    """Records what would have been sent, and can be told to fail for one resident."""
+
+    def __init__(self) -> None:
+        self.created: list[dict[str, Any]] = []
+        self.associations: list[tuple[str, list[str]]] = []
+        self.invitations: list[str] = []
+        self.credentials: list[str] = []
+        self.deleted: list[str] = []
+        self.next_ids: list[str] = []
+        self.fail_create_for: set[str] = set()
+        self.fail_invite_for: set[str] = set()
+        self.credential_failures: dict[str, ApiError] = {}
+
+    def create_user(self, body: dict[str, Any]) -> str:
+        email = body["email"]
+        if email in self.fail_create_for:
+            raise ApiError("rejected", status_code=200, event_codes=["error_email_already_used"])
+        self.created.append(body)
+        return self.next_ids.pop(0) if self.next_ids else f"id-{len(self.created)}"
+
+    def associate_users_with_group(self, group_id: str, user_ids: list[str]) -> None:
+        self.associations.append((group_id, list(user_ids)))
+
+    def create_selfie_invitation(self, user_id: str, **_kwargs: Any) -> None:
+        if user_id in self.fail_invite_for:
+            raise ApiError("invitation failed", status_code=200, event_codes=["error_generic"])
+        self.invitations.append(user_id)
+
+    def create_mobile_credential(self, user_id: str) -> None:
+        failure = self.credential_failures.get(user_id)
+        if failure is not None:
+            raise failure
+        self.credentials.append(user_id)
+
+    def delete_user(self, user_id: str) -> None:
+        self.deleted.append(user_id)
+
+    def resolve_group_id(self, *, group_id: str | None, group_name: str | None) -> str:
+        return group_id or "765"
+
+
+def record(email: str, first: str = "Test", last: str = "Resident") -> VendorRecord:
+    return VendorRecord(first_name=first, last_name=last, email=email, phone="+19545550100")

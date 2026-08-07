@@ -249,3 +249,27 @@ def test_cli_status_prints_json(home, capsys):
 
     assert main(["--home", str(home), "status"]) == 0
     assert json.loads(capsys.readouterr().out)["state"] == "stopped"
+
+
+# ------------------------------------------------------------------- the suite itself
+
+def test_no_test_module_imports_another_test_module():
+    """``from tests.test_x import ...`` works locally and fails in CI.
+
+    ``python -m pytest`` puts the working directory on ``sys.path``, so a cross-module
+    import resolves; a bare ``pytest`` — which is what the workflow runs — does not, and
+    the whole collection aborts. Shared helpers belong in ``conftest.py``, which pytest
+    guarantees is importable either way.
+    """
+    from pathlib import Path
+
+    tests_dir = Path(__file__).resolve().parent
+    offenders: list[str] = []
+    for module in sorted(tests_dir.glob("test_*.py")):
+        for number, line in enumerate(module.read_text(encoding="utf-8").splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith(("from tests.", "import tests.")) or \
+                    stripped.startswith(("from test_", "import test_")):
+                offenders.append(f"{module.name}:{number}: {stripped}")
+
+    assert not offenders, "import shared helpers from conftest instead:\n" + "\n".join(offenders)
