@@ -38,9 +38,10 @@ def context(app, config, home):
 def test_every_page_builds(context, app):
     from alocity_link.gui.main import PAGES
 
-    for title, page_class in PAGES:
+    for group, title, page_class in PAGES:
         page = page_class(context)
-        assert page is not None, title
+        assert page is not None, f"{group} / {title}"
+        assert getattr(page, "title", None), f"{title} has no title attribute"
         app.processEvents()
 
 

@@ -74,6 +74,12 @@
     "pattern": "^\\d{6}[A-Z]?$",
     "pad_to_length": 6,
     "send_to_alocity_field": "",
+    "credential_bits": 36,
+    "card_number_mode": "digits_with_suffix",
+    "facility_code": "",
+    "facility_bits": 8,
+    "qr_payload": "member_number",
+    "qr_payload_template": "{member}",
     "qr_output_folder": "./exports/qr"
   },
   "notifications": {

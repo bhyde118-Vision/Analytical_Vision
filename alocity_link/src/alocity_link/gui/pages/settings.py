@@ -174,7 +174,7 @@ class FieldEditor(QWidget):
             header.addWidget(flag)
         header.addStretch(1)
         if field.restart_required:
-            hint = QLabel("restart to apply")
+            hint = QLabel("applies on the next poll")
             hint.setObjectName("FieldHelp")
             header.addWidget(hint)
         layout.addLayout(header)
@@ -630,7 +630,9 @@ class SettingsPage(QWidget):
 
         message = "Settings saved."
         if any(editor.field.restart_required for editor in self.editors.values()):
-            message += " Restart the service (Service tab) for them to take effect."
+            message += (
+                " A running service picks them up on its next poll — no restart needed."
+            )
         if not was_live and self.context.live:
             message = "LIVE mode is now saved. The next cycle will create real users and " \
                       "send real invitations. " + message

@@ -95,22 +95,61 @@ def batch_generate(
     output.mkdir(parents=True, exist_ok=True)
 
     results: list[QrResult] = []
-    for member_number, label in entries:
-        if not member_number:
+    for payload, label in entries:
+        if not payload:
             continue
-        safe = "".join(character for character in member_number if character.isalnum())
-        path = save_qr(member_number, output / f"{safe}.png", label=label or member_number)
-        results.append(QrResult(member_number=member_number, path=path, label=label))
+        # Name the file after the label when there is one — a folder of card numbers is
+        # useless to whoever has to hand the right code to the right resident.
+        stem = (label or payload).split("·")[0].strip() or payload
+        safe = "".join(character for character in stem if character.isalnum()) or "credential"
+        path = save_qr(payload, output / f"{safe}.png", label=label or payload)
+        results.append(QrResult(member_number=payload, path=path, label=label))
 
     logger.info("Generated %d QR credential(s) into %s.", len(results), output)
     return results
 
 
-def entries_from_records(records: Iterable[VendorRecord]) -> list[tuple[str, str]]:
+def entries_from_records(
+    records: Iterable[VendorRecord],
+    config: dict[str, Any] | None = None,
+) -> list[tuple[str, str]]:
+    """``(payload, label)`` per resident who has a member number.
+
+    The payload is what the QR encodes, which is a configured choice — the member number
+    itself, the derived card number, its hex form, or a template. The label printed under
+    the code is always the human-readable member number, so a printed sheet stays sortable
+    by the number staff actually use.
+    """
+    entries: list[tuple[str, str]] = []
+    for record in records:
+        if not record.member_number:
+            continue
+        entries.append((
+            payload_for(record.member_number, config),
+            f"{record.member_number} · {record.display_name}",
+        ))
+    return entries
+
+
+def payload_for(member_number: str, config: dict[str, Any] | None = None) -> str:
+    """What a QR should encode for one member number, given the configured layout."""
+    if not config:
+        return member_number
+    from .credentials import CredentialError, payload_from_config
+
+    try:
+        return payload_from_config(member_number, config)
+    except CredentialError as exc:
+        logger.warning("Falling back to the plain member number for %s: %s", member_number, exc)
+        return member_number
+
+
+def entries_for(member_numbers: Iterable[str], config: dict[str, Any] | None = None) -> list[tuple[str, str]]:
+    """``(payload, label)`` for a list of member numbers typed or pasted by hand."""
     return [
-        (record.member_number, f"{record.member_number} · {record.display_name}")
-        for record in records
-        if record.member_number
+        (payload_for(number, config), number)
+        for number in (str(value).strip() for value in member_numbers)
+        if number
     ]
 
 

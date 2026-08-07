@@ -36,7 +36,7 @@ Dry-run is the shipped default and the single most important safety feature. In 
 
 | Key | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `execution_mode.mode` | one of `dry_run`, `live` | `"dry_run"` | The Windows Service reads this on every start. Going live is this one setting, then a service restart. (**safety**) |
+| `execution_mode.mode` | one of `dry_run`, `live` | `"dry_run"` | Going live is this one setting. A running service notices the change on its next poll and switches over — no restart, and no gap in coverage. (**safety**) |
 | `execution_mode.run_once` | true / false | `false` | For manual testing from the command line. Ignored by the Windows Service, which always loops. |
 | `execution_mode.max_new_users_per_cycle` | whole number (0–100000 residents) | `0` | 0 means no cap. A non-zero value stops a cycle after that many new residents — the same protection as the --limit flag, made permanent. |
 | `run_mode` | one of `automatic`, `scheduled` | `"automatic"` | When to process |
@@ -135,6 +135,12 @@ Reading and rendering are built. Sending the number to Alocity waits on which fi
 | `member_number.pattern` | text | `"^\\d{6}[A-Z]?$"` | Regular expression. Values that do not match are logged and skipped, never sent. (_advanced_) |
 | `member_number.pad_to_length` | whole number (0–32 digits) | `6` | Left-pad with zeros to (_advanced_) |
 | `member_number.send_to_alocity_field` | text | `""` | Blank means the number is read and available for QR generation but never transmitted. Set it once Alocity confirms the field and it is added to the Create User body — no code change. |
+| `member_number.credential_bits` | whole number (8–128 bits) | `36` | Alocity's QR credentials use a 36-bit card number. The member number is folded into that width using the layout below; a number that will not fit is reported rather than silently truncated. |
+| `member_number.card_number_mode` | one of `digits_with_suffix`, `digits_only`, `facility_shift` | `"digits_with_suffix"` | The default keeps the printed number readable: 075235A becomes 7523501. Confirm the layout with Alocity before issuing credentials at scale. |
+| `member_number.facility_code` | text | `""` | Only used by the facility-shift layout. |
+| `member_number.facility_bits` | whole number (1–64 bits) | `8` | Facility code width (_advanced_) |
+| `member_number.qr_payload` | one of `member_number`, `card_number`, `hex`, `template` | `"member_number"` | A scan returns exactly this, with no URL wrapper and no prefix. Change it to match what the readers are configured to expect. |
+| `member_number.qr_payload_template` | text | `"{member}"` | Placeholders: {member} {card} {hex} {facility} {digits} {suffix}. (_advanced_) |
 | `member_number.qr_output_folder` | text | `"./exports/qr"` | Where batch-generated QR images are written. (_advanced_) |
 
 ## Alerts & digest
@@ -276,6 +282,12 @@ This is exactly what `config.example.json` contains — every key at its default
     "pattern": "^\\d{6}[A-Z]?$",
     "pad_to_length": 6,
     "send_to_alocity_field": "",
+    "credential_bits": 36,
+    "card_number_mode": "digits_with_suffix",
+    "facility_code": "",
+    "facility_bits": 8,
+    "qr_payload": "member_number",
+    "qr_payload_template": "{member}",
     "qr_output_folder": "./exports/qr"
   },
   "notifications": {
@@ -327,7 +339,7 @@ This is exactly what `config.example.json` contains — every key at its default
 
 | To do this… | Change this |
 | --- | --- |
-| Go live | `execution_mode.mode` → `"live"`, then restart the service |
+| Go live | `execution_mode.mode` → `"live"` — a running service switches over on its next poll |
 | Switch from sample data to the real feed | `vendor_source.mode` → `"ftp"` / `"ftps"` / `"sftp"`, and fill in the `ftp` block |
 | Handle different column headers | `vendor_source.column_map` — no code change |
 | Change when residents are contacted | `enrollment_timing.selfie_invitation_time` and `mobile_credential_time` |

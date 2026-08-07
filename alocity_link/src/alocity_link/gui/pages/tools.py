@@ -61,8 +61,10 @@ class ToolsPage(QWidget):
 
         layout.addWidget(Banner(
             "Six digits, always left-padded with zeros — 075235 — with a single uppercase "
-            "letter appended for a dependent: 075235A. The code encodes that string as plain "
-            "text, with no URL wrapper and no prefix, so a scan returns exactly what is printed.",
+            "letter appended for a dependent: 075235A. Alocity's QR credentials use a 36-bit "
+            "card number, so the member number is folded into that width using the layout set "
+            "in Settings → Member number & QR. Every representation is shown below: confirm "
+            "the one your readers expect, then generate the batch.",
             "info",
         ))
 
@@ -78,8 +80,18 @@ class ToolsPage(QWidget):
 
         self.preview_label = QLabel("Type a member number to preview its code.")
         self.preview_label.setAlignment(Qt.AlignCenter)
-        self.preview_label.setMinimumHeight(220)
+        self.preview_label.setMinimumHeight(200)
         single_layout.addWidget(self.preview_label)
+
+        self.credential_view = QPlainTextEdit()
+        self.credential_view.setReadOnly(True)
+        self.credential_view.setFont(mono_font(9))
+        self.credential_view.setMaximumHeight(120)
+        self.credential_view.setPlaceholderText(
+            "The card number in every form — decimal, hex and binary — so it can be checked "
+            "against what a reader expects."
+        )
+        single_layout.addWidget(self.credential_view)
 
         save_row = QHBoxLayout()
         save_one = QPushButton("Save this code…")
@@ -124,6 +136,10 @@ class ToolsPage(QWidget):
 
         layout.addLayout(top)
 
+        from ...credentials import describe_layout
+
+        layout.addWidget(Banner(f"Credential layout: {describe_layout(self.context.config)}", "info"))
+
         field = str(get_value(self.context.config, "member_number.send_to_alocity_field", "") or "")
         layout.addWidget(Banner(
             f"Member numbers are currently sent to Alocity in the '{field}' field on Create User."
@@ -137,20 +153,43 @@ class ToolsPage(QWidget):
         return holder
 
     def _preview(self) -> None:
+        from ...credentials import CredentialError, credential_from_config
+
         text = self.number_input.text().strip()
         if not text:
             self.preview_label.setText("Type a member number to preview its code.")
             self.preview_label.setPixmap(QPixmap())
+            self.credential_view.clear()
             return
+
         try:
-            data = qr.render_qr_png(text)
+            credential = credential_from_config(text, self.context.config)
+        except CredentialError as exc:
+            self.preview_label.setPixmap(QPixmap())
+            self.preview_label.setText(str(exc))
+            self.credential_view.clear()
+            return
+
+        payload = qr.payload_for(text, self.context.config)
+        self.credential_view.setPlainText(
+            f"member number   {credential.member_number}\n"
+            f"card number     {credential.card_number}\n"
+            f"hex             {credential.as_hex()}\n"
+            f"binary          {credential.as_binary()}\n"
+            f"bits used       {credential.bits_used} of {credential.bits}\n"
+            f"QR encodes      {payload}"
+        )
+
+        try:
+            data = qr.render_qr_png(payload)
         except Exception as exc:
             self.preview_label.setText(str(exc))
             return
+
         pixmap = QPixmap()
         pixmap.loadFromData(data)
         self.preview_label.setPixmap(
-            pixmap.scaled(220, 220, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pixmap.scaled(200, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         )
 
     def _save_single(self) -> None:
@@ -163,7 +202,7 @@ class ToolsPage(QWidget):
         )
         if not target:
             return
-        qr.save_qr(text, target, label=text)
+        qr.save_qr(qr.payload_for(text, self.context.config), target, label=text)
         self.context.toast(f"Saved {target}.", "success")
 
     def _load_from_export(self) -> None:
@@ -204,7 +243,7 @@ class ToolsPage(QWidget):
         self.qr_status.setText(f"Generating {len(numbers)} code(s)…")
 
         def work() -> str:
-            results = qr.batch_generate([(number, number) for number in numbers], folder)
+            results = qr.batch_generate(qr.entries_for(numbers, self.context.config), folder)
             manifest = qr.export_csv(results, folder / "manifest.csv")
             message = f"{len(results)} code(s) written to {folder}. Manifest: {manifest.name}."
             if with_sheet:

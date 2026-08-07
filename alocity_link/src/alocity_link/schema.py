@@ -137,8 +137,8 @@ SECTIONS: tuple[Section, ...] = (
                     ("live", "Live — real users, real invitations, real credentials"),
                 ),
                 help=(
-                    "The Windows Service reads this on every start. Going live is this one "
-                    "setting, then a service restart."
+                    "Going live is this one setting. A running service notices the change on "
+                    "its next poll and switches over — no restart, and no gap in coverage."
                 ),
                 danger=True,
             ),
@@ -743,6 +743,80 @@ SECTIONS: tuple[Section, ...] = (
                     "transmitted. Set it once Alocity confirms the field and it is added to "
                     "the Create User body — no code change."
                 ),
+            ),
+            Field(
+                path="member_number.credential_bits",
+                label="Credential width",
+                kind=INTEGER,
+                default=36,
+                minimum=8,
+                maximum=128,
+                unit="bits",
+                help=(
+                    "Alocity's QR credentials use a 36-bit card number. The member number is "
+                    "folded into that width using the layout below; a number that will not fit "
+                    "is reported rather than silently truncated."
+                ),
+            ),
+            Field(
+                path="member_number.card_number_mode",
+                label="Card-number layout",
+                kind=CHOICE,
+                default="digits_with_suffix",
+                choices=(
+                    ("digits_with_suffix", "Member digits, dependent letter in the last two places"),
+                    ("digits_only", "Member digits alone (dependents share the primary's number)"),
+                    ("facility_shift", "Facility code shifted above the member digits"),
+                ),
+                help=(
+                    "The default keeps the printed number readable: 075235A becomes 7523501. "
+                    "Confirm the layout with Alocity before issuing credentials at scale."
+                ),
+            ),
+            Field(
+                path="member_number.facility_code",
+                label="Facility code",
+                kind=TEXT,
+                default="",
+                placeholder="leave blank unless Alocity specifies one",
+                help="Only used by the facility-shift layout.",
+                enabled_when=("member_number.card_number_mode", ("facility_shift",)),
+            ),
+            Field(
+                path="member_number.facility_bits",
+                label="Facility code width",
+                kind=INTEGER,
+                default=8,
+                minimum=1,
+                maximum=64,
+                unit="bits",
+                advanced=True,
+                enabled_when=("member_number.card_number_mode", ("facility_shift",)),
+            ),
+            Field(
+                path="member_number.qr_payload",
+                label="What the QR encodes",
+                kind=CHOICE,
+                default="member_number",
+                choices=(
+                    ("member_number", "The member number as plain text — 075235A"),
+                    ("card_number", "The decimal card number — 7523501"),
+                    ("hex", "The card number in hex, padded to the credential width"),
+                    ("template", "A custom template"),
+                ),
+                help=(
+                    "A scan returns exactly this, with no URL wrapper and no prefix. Change it "
+                    "to match what the readers are configured to expect."
+                ),
+            ),
+            Field(
+                path="member_number.qr_payload_template",
+                label="Custom payload template",
+                kind=TEXT,
+                default="{member}",
+                help="Placeholders: {member} {card} {hex} {facility} {digits} {suffix}.",
+                advanced=True,
+                enabled_when=("member_number.qr_payload", ("template",)),
             ),
             Field(
                 path="member_number.qr_output_folder",

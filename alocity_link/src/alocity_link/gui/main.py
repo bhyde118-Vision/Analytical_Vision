@@ -34,7 +34,9 @@ from .context import AppContext
 from .pages.about import AboutPage
 from .pages.api_console import ApiConsolePage
 from .pages.dashboard import DashboardPage
+from .pages.feed import FeedPage
 from .pages.logs import LogsPage
+from .pages.mapping import MappingPage
 from .pages.residents import ResidentsPage
 from .pages.service import ServicePage
 from .pages.settings import SettingsPage
@@ -44,15 +46,19 @@ from .widgets import Banner
 
 logger = get_logger("gui.main")
 
+#: ``(group, title, page class)`` — the group headings are what keep nine screens
+#: navigable: what is it doing, how is it set up, and what do I look at when it is wrong.
 PAGES = (
-    ("Dashboard", DashboardPage),
-    ("Service", ServicePage),
-    ("Residents", ResidentsPage),
-    ("Settings", SettingsPage),
-    ("Logs", LogsPage),
-    ("API console", ApiConsolePage),
-    ("Tools", ToolsPage),
-    ("About", AboutPage),
+    ("Operate", "Dashboard", DashboardPage),
+    ("Operate", "Service", ServicePage),
+    ("Operate", "Residents", ResidentsPage),
+    ("Set up", "Vendor feed", FeedPage),
+    ("Set up", "Column mapping", MappingPage),
+    ("Set up", "Settings", SettingsPage),
+    ("Diagnose", "Logs", LogsPage),
+    ("Diagnose", "API console", ApiConsolePage),
+    ("Diagnose", "Tools", ToolsPage),
+    ("Diagnose", "About", AboutPage),
 )
 
 
@@ -96,7 +102,7 @@ class MainWindow(QMainWindow):
 
         self.setStatusBar(QStatusBar())
 
-        for title, page_class in PAGES:
+        for _group, _title, page_class in PAGES:
             page = page_class(context)
             self._pages.append(page)
             self.stack.addWidget(page)
@@ -149,7 +155,15 @@ class MainWindow(QMainWindow):
 
         self.nav_group = QButtonGroup(self)
         self.nav_group.setExclusive(True)
-        for index, (title, _page) in enumerate(PAGES):
+        current_group = ""
+        for index, (group, title, _page) in enumerate(PAGES):
+            if group != current_group:
+                current_group = group
+                heading = QLabel(group.upper())
+                heading.setObjectName("NavHeading")
+                layout.addSpacing(10 if index else 0)
+                layout.addWidget(heading)
+
             button = QPushButton(title)
             button.setObjectName("NavButton")
             button.setCheckable(True)
@@ -239,7 +253,7 @@ class MainWindow(QMainWindow):
     def _select_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         page = self._pages[index]
-        self.page_title.setText(getattr(page, "title", PAGES[index][0]))
+        self.page_title.setText(getattr(page, "title", PAGES[index][1]))
         self.page_subtitle.setText(getattr(page, "subtitle", ""))
         button = self.nav_group.button(index)
         if button is not None:

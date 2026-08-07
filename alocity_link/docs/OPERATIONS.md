@@ -5,6 +5,29 @@ is not.
 
 ---
 
+## Settings change while it runs
+
+The service watches `config.json`. Save a change from the desktop application — a new
+enrollment time, a different column map, live mode, new FTP credentials — close the
+application, and the service adopts it on its next poll. There is no restart and no gap in
+coverage.
+
+A reload only ever happens *between* cycles, never during one. A file that does not
+validate is refused: the service keeps running on what it already had, logs why, and tries
+again when the file changes next. So a half-typed FTP host cannot take a working
+installation down.
+
+Every reload is logged with exactly what changed (secrets masked), appears in the activity
+feed, and is recorded in the run history:
+
+```
+2026-08-07 09:14:02 WARNING  alocity_link.scheduler: Configuration reloaded —
+                             enrollment_timing.selfie_invitation_time: '08:10' -> '09:00'
+```
+
+The one thing that does *not* follow the file is a mode forced on the command line:
+`--dry-run` stays a dry run for the life of that process, whatever the file later says.
+
 ## The daily rhythm
 
 | When | What happens |
@@ -33,7 +56,7 @@ receives a duplicate invitation.
 | What has it been doing? | The **Service** tab timeline, or `logs\alocity_link.log`. Every cycle writes a summary line. |
 | When did the invitations go out? | The **Service** tab timeline names every resident and the exact moment. |
 | Who is still pending? | **Residents**, filtered to "Awaiting a selfie invitation" or "Awaiting a mobile credential". |
-| Change a setting | **Settings**, then restart the service from the **Service** tab. No reinstall, no code change. |
+| Change a setting | **Settings**, **Vendor feed** or **Column mapping**, then Save. A running service picks the change up on its next poll — no restart, no reinstall, no code change. |
 | Stop it | **Service** tab → Stop, or `Stop-Service AlocityLink`. |
 | Is the installation itself sound? | `alocity-link verify` — 19 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
 | Investigate an API problem | The **API console**, or `api_tester.bat`. Both show the exact raw request and response. |

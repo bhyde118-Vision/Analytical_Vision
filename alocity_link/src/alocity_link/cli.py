@@ -316,8 +316,14 @@ def _command_qr(config: dict[str, Any], numbers: Sequence[str], out: str | None)
 
     folder = out or qr.output_folder(config)
 
+    from .credentials import describe_layout
+
+    print(f"\n  Credential layout: {describe_layout(config)}\n")
+
     if numbers:
-        entries = [(number, number) for number in numbers]
+        entries = qr.entries_for(numbers, config)
+        for number in numbers:
+            _print_credential(number, config)
     else:
         from .scheduler import Engine
         from .vendor_source import parse_export
@@ -330,7 +336,7 @@ def _command_qr(config: dict[str, Any], numbers: Sequence[str], out: str | None)
             return 1
         source = engine.source
         parsed = parse_export(source.read_file(target.name), config, filename=target.name)  # type: ignore[union-attr]
-        entries = qr.entries_from_records(parsed.records)
+        entries = qr.entries_from_records(parsed.records, config)
         if not entries:
             print(
                 "No member numbers were found. Enable member_number.enabled and map a column "
@@ -343,6 +349,32 @@ def _command_qr(config: dict[str, Any], numbers: Sequence[str], out: str | None)
     print(f"Wrote {len(results)} QR credential(s) to {folder}")
     print(f"Manifest: {manifest}")
     return 0
+
+
+def _print_credential(member_number: str, config: dict[str, Any]) -> None:
+    """Show every representation, so the right one can be checked against a reader."""
+    from .credentials import CredentialError, credential_from_config
+
+    try:
+        credential = credential_from_config(member_number, config)
+    except CredentialError as exc:
+        print(_colour(f"    {member_number}: {exc}", RED))
+        return
+
+    print(f"    {credential.member_number}")
+    print(f"      card number   {credential.card_number}")
+    print(f"      hex           {credential.as_hex()}")
+    print(f"      binary        {credential.as_binary()}")
+    print(f"      bits used     {credential.bits_used} of {credential.bits}")
+    print(f"      QR encodes    {qr_payload_preview(credential, config)}")
+    print()
+
+
+def qr_payload_preview(credential: Any, config: dict[str, Any]) -> str:
+    return credential.payload(
+        mode=str(get_value(config, "member_number.qr_payload", "member_number")),
+        template=str(get_value(config, "member_number.qr_payload_template", "{member}") or "{member}"),
+    )
 
 
 def _command_status() -> int:

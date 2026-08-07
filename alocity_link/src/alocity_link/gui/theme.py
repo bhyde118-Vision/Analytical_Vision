@@ -97,6 +97,13 @@ def stylesheet(theme: str = "dark") -> str:
         font-size: 11px;
         color: {c['text_muted']};
     }}
+    QLabel#NavHeading {{
+        color: {c['text_muted']};
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1.4px;
+        padding: 4px 17px 2px 17px;
+    }}
     QPushButton#NavButton {{
         background: transparent;
         border: none;

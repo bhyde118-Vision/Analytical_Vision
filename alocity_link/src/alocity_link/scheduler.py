@@ -15,9 +15,17 @@ import threading
 from datetime import datetime, time as dtime, timedelta, timezone
 from typing import Any, Callable
 
-from . import __version__, runtime
+from . import __version__, paths, runtime
 from .alocity_client import AlocityClient, client_from_config
-from .config import is_live, tz
+from .config import (
+    config_mtime,
+    describe_changes,
+    diff,
+    is_live,
+    load_config,
+    tz,
+    validate,
+)
 from .errors import ApiError, AuthError, StateLockError, VendorSourceError
 from .events import EventBus, default_bus
 from .history import History
@@ -109,6 +117,10 @@ class Engine:
     ) -> None:
         self.config = config
         self.dry_run = (not is_live(config)) if dry_run is None else bool(dry_run)
+        #: A mode forced on the command line survives a configuration reload; a mode that
+        #: came from the file follows the file.
+        self._dry_run_forced = dry_run is not None
+        self._limit_forced = bool(limit)
         self.limit = limit or int(get_value(config, "execution_mode.max_new_users_per_cycle", 0) or 0)
         self.runner = runner
         self.bus = bus or default_bus
@@ -130,6 +142,14 @@ class Engine:
         self._last_error: str | None = None
         self._consecutive_failures = 0
         self._last_prune_day: str | None = None
+
+        self.config_path = paths.resolve_under_root(
+            config.get("_config_path") or paths.config_path()
+        )
+        self._config_mtime = config_mtime(self.config_path)
+        self._reload_count = 0
+        self._last_reload_at: datetime | None = None
+        self._last_reload_summary: str | None = None
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -466,12 +486,12 @@ class Engine:
         if stop_event is not None:
             self._stop = stop_event
 
-        poll_interval = max(5, int(get_value(self.config, "vendor_source.poll_interval_seconds", 60) or 60))
-        run_mode = str(get_value(self.config, "run_mode", "automatic") or "automatic")
         logger.info(
             "Entering the main loop: %s mode, polling every %ds, selfie sweep at %s, "
-            "credential sweep at %s (%s).",
-            run_mode, poll_interval,
+            "credential sweep at %s (%s). Settings changed while this runs are picked up "
+            "automatically between cycles.",
+            str(get_value(self.config, "run_mode", "automatic") or "automatic"),
+            max(5, int(get_value(self.config, "vendor_source.poll_interval_seconds", 60) or 60)),
             get_value(self.config, "enrollment_timing.selfie_invitation_time", "08:10"),
             get_value(self.config, "enrollment_timing.mobile_credential_time", "08:15"),
             get_value(self.config, "timezone", "UTC"),
@@ -479,6 +499,11 @@ class Engine:
 
         while not self._stop.is_set():
             cycle_started = datetime.now(timezone.utc)
+            # Both are re-read every pass so a reload takes effect immediately.
+            run_mode = str(get_value(self.config, "run_mode", "automatic") or "automatic")
+            poll_interval = max(
+                5, int(get_value(self.config, "vendor_source.poll_interval_seconds", 60) or 60)
+            )
             try:
                 self._loop_once(run_mode)
             except StateLockError:
@@ -493,7 +518,129 @@ class Engine:
 
         logger.info("Main loop exited on request.")
 
+    # ----------------------------------------------------------- configuration
+    def reload_config_if_changed(self) -> bool:
+        """Adopt a configuration edited while the service was running.
+
+        This is what lets someone change a setting in the desktop application, close it,
+        and have the service act on the new value — including a new enrollment time — with
+        no restart and no gap in coverage.
+
+        A reload only ever happens between cycles, never during one. A file that does not
+        validate is refused: the service keeps running on what it already had, says so
+        loudly, and tries again when the file changes next.
+        """
+        current_mtime = config_mtime(self.config_path)
+        if not current_mtime or current_mtime == self._config_mtime:
+            return False
+
+        # The editor may still be writing. Take the timestamp now and re-read on the next
+        # poll if it moves again.
+        self._config_mtime = current_mtime
+
+        try:
+            candidate = load_config(self.config_path, validate_now=False)
+        except Exception as exc:
+            logger.error("config.json changed but could not be read: %s. Still running on the "
+                         "previous configuration.", exc)
+            self.bus.publish("warning", f"Ignored an unreadable config.json: {exc}")
+            return False
+
+        errors = [issue for issue in validate(candidate) if issue.is_error]
+        if errors:
+            detail = "; ".join(f"{issue.path}: {issue.message}" for issue in errors[:4])
+            logger.error(
+                "config.json changed but is not usable (%s). Still running on the previous "
+                "configuration — fix it and save again.", detail,
+            )
+            self.bus.publish("warning", f"Refused an invalid config.json: {detail}")
+            self.notifier.send(
+                f"Alocity Link — invalid configuration at {get_value(self.config, 'customer', '')}",
+                f"config.json was changed but rejected:\n\n{detail}\n\n"
+                f"The service is still running on the previous configuration.",
+                level="warning",
+            )
+            return False
+
+        changes = diff(self.config, candidate)
+        if not changes:
+            return False
+
+        self._apply_config(candidate, changes)
+        return True
+
+    def _apply_config(self, candidate: dict[str, Any], changes: list[tuple[str, Any, Any]]) -> None:
+        """Swap in a validated configuration, rebuilding only what actually needs it."""
+        changed_paths = {path for path, _old, _new in changes}
+
+        def touched(prefix: str) -> bool:
+            return any(path.startswith(prefix) for path in changed_paths)
+
+        previous = self.config
+        self.config = candidate
+        summary = describe_changes(changes)
+        logger.warning("Configuration reloaded — %s", summary)
+
+        if touched("logging."):
+            setup_logging(candidate, console=(self.runner == "console"), force=True)
+
+        if not self._dry_run_forced:
+            was_dry_run = self.dry_run
+            self.dry_run = not is_live(candidate)
+            if was_dry_run != self.dry_run:
+                logger.warning(
+                    "Execution mode is now %s. %s",
+                    "LIVE" if not self.dry_run else "DRY RUN",
+                    "Real users, invitations and credentials from the next cycle."
+                    if not self.dry_run else "No further writes will be sent.",
+                )
+
+        if not self._limit_forced:
+            self.limit = int(get_value(candidate, "execution_mode.max_new_users_per_cycle", 0) or 0)
+
+        self.notifier = Notifier(candidate)
+
+        if touched("alocity_api."):
+            logger.info("Alocity settings changed — reconnecting.")
+            self.client = client_from_config(candidate)
+            try:
+                self.client.authenticate()
+            except ApiError as exc:
+                self._last_error = str(exc)
+                logger.error("Could not authenticate after the reload: %s", exc)
+                self.bus.publish("error", f"Reconnect failed after a settings change: {exc}")
+
+        if touched("vendor_source."):
+            self.source = source_from_config(candidate)
+            logger.info("Vendor feed changed — now reading from %s.", self.source.description)
+
+        if self.client is not None:
+            self.provisioner = Provisioner(
+                self.client, self.state, candidate,
+                dry_run=self.dry_run, emit=self._on_provisioner_event,
+            )
+
+        self._reload_count += 1
+        self._last_reload_at = datetime.now(timezone.utc)
+        self._last_reload_summary = summary
+        self.bus.publish(
+            "service",
+            f"Settings reloaded without a restart — {summary}",
+            changes=len(changes),
+        )
+        self.history.record_action(
+            "config_reload", f"{len(changes)} setting(s) changed", detail=summary,
+            mode="dry_run" if self.dry_run else "live",
+        )
+
+        if previous.get("timezone") != candidate.get("timezone"):
+            logger.warning(
+                "Timezone changed to %s — every scheduled time is now evaluated against it.",
+                candidate.get("timezone"),
+            )
+
     def _loop_once(self, run_mode: str) -> None:
+        self.reload_config_if_changed()
         now = local_now(self.config)
 
         # The two daily sweeps first: they must run even when ingestion is broken.
@@ -636,6 +783,13 @@ class Engine:
             "last_cycle": self._last_summary.as_dict() if self._last_summary else None,
             "last_error": self._last_error,
             "consecutive_failures": self._consecutive_failures,
+            "config": {
+                "path": str(self.config_path),
+                "reloads": self._reload_count,
+                "last_reload_at": self._last_reload_at.isoformat() if self._last_reload_at else None,
+                "last_reload_summary": self._last_reload_summary,
+                "watching": True,
+            },
             "next": self.next_events(),
             "counters": {**counts, **{key: stats.get(key) for key in (
                 "cycles_total", "users_created_total", "invitations_sent_total",

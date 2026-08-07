@@ -7,7 +7,8 @@ access key as a placeholder.
 
 Validation returns *issues* rather than raising immediately, so the desktop application
 can show every problem at once while the command line still refuses to start on the first
-error.
+error. It also means a running service can check a file that changed underneath it and
+refuse a bad one without stopping.
 """
 
 from __future__ import annotations
@@ -446,6 +447,62 @@ def _validate_notifications(config: dict[str, Any], add) -> None:
 # --------------------------------------------------------------------------------------
 # Presentation helpers
 # --------------------------------------------------------------------------------------
+
+def flatten(config: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Every leaf value by dotted path — used to say exactly what changed on a reload."""
+    flat: dict[str, Any] = {}
+    for key, value in config.items():
+        if key.startswith("_"):
+            continue
+        path = f"{prefix}{key}"
+        if isinstance(value, dict) and value and all(isinstance(k, str) for k in value):
+            # Column maps are edited as a unit; report them as one change, not many.
+            if path.endswith("column_map"):
+                flat[path] = json.dumps(value, sort_keys=True)
+            else:
+                flat.update(flatten(value, f"{path}."))
+        else:
+            flat[path] = json.dumps(value, sort_keys=True) if isinstance(value, (list, dict)) else value
+    return flat
+
+
+def diff(before: dict[str, Any], after: dict[str, Any]) -> list[tuple[str, Any, Any]]:
+    """``(path, old, new)`` for every setting that changed, secrets masked."""
+    old_flat = flatten(before)
+    new_flat = flatten(after)
+    secrets = set(secret_paths())
+
+    changes: list[tuple[str, Any, Any]] = []
+    for path in sorted(set(old_flat) | set(new_flat)):
+        old_value = old_flat.get(path)
+        new_value = new_flat.get(path)
+        if old_value == new_value:
+            continue
+        if path in secrets:
+            changes.append((path, "•••", "••• (changed)"))
+        else:
+            changes.append((path, old_value, new_value))
+    return changes
+
+
+def describe_changes(changes: list[tuple[str, Any, Any]], limit: int = 8) -> str:
+    """A one-line summary suitable for the log and the activity feed."""
+    if not changes:
+        return "no settings changed"
+    shown = ", ".join(f"{path}: {old!r} -> {new!r}" for path, old, new in changes[:limit])
+    if len(changes) > limit:
+        shown += f", and {len(changes) - limit} more"
+    return shown
+
+
+def config_mtime(path: str | os.PathLike[str] | None = None) -> float:
+    """The configuration file's modification time, or 0 when it is not there."""
+    target = Path(path) if path else paths.config_path()
+    try:
+        return target.stat().st_mtime
+    except OSError:
+        return 0.0
+
 
 def redacted(config: dict[str, Any]) -> dict[str, Any]:
     """A copy safe to log, display in a screenshot, or attach to a support ticket."""

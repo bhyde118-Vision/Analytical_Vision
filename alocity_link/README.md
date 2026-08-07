@@ -51,6 +51,17 @@ uninstall from here, with an elevation prompt when the application is not runnin
 administrator. Below that, the timeline: every cycle, sweep and resident action this
 installation has recorded, including the exact moment each invitation went out.
 
+**Vendor feed** — built around the two questions that actually get asked about a daily FTP
+drop: can we reach it, and did today's file turn up? Connection details for FTP, FTPS, SFTP
+or a watched folder, a test button, the remote listing with the next file marked, and when
+the last export arrived.
+
+**Column mapping** — the plainest screen in the product, because everything else can be
+right and this one wrong and the result is a service that runs perfectly and creates
+nobody. Real columns from the real file down the left, plain English on the right —
+*surname* is the **Last name**, *email addr* is the **Email address** — with actual values
+from the file in between, and a preview of exactly what Alocity would receive.
+
 **Settings** — every value in `config.json`, generated from the schema, so nothing can be
 missing. Each setting carries its own explanation, the right kind of editor, live
 validation, and a note about whether it needs a service restart. There is a raw JSON tab
@@ -76,6 +87,8 @@ manifest) and housekeeping: state inspection, backups, history pruning and expor
 | --- | --- |
 | ![Service](docs/screenshots/02-service.png) | ![Settings](docs/screenshots/09-settings-vendor-feed.png) |
 | **Service** — install, control, heartbeat, and when each process actually ran | **Settings** — every key, explained, validated as you type |
+| ![Column mapping](docs/screenshots/14-column-mapping.png) | ![Vendor feed](docs/screenshots/15-vendor-feed.png) |
+| **Column mapping** — surname = Last name, in plain English | **Vendor feed** — the FTP connection, and whether today's file arrived |
 | ![Setup wizard](docs/screenshots/11-setup-wizard-feed.png) | ![Residents](docs/screenshots/03-residents.png) |
 | **Setup wizard** — tests the feed and proposes the column mapping | **Residents** — who is provisioned, and what is still pending |
 
@@ -92,13 +105,19 @@ Everything the specification described is here, plus:
   per-cycle ceiling.
 - **Dry-run leaves the export unprocessed**, so switching to live picks up the same file for
   real instead of skipping it as already seen.
+- **Settings apply without a restart.** The service watches `config.json`: change a setting
+  in the application, close it, and the running service adopts it on its next poll — a new
+  enrollment time, a new column map, live mode, new FTP credentials. A file that does not
+  validate is refused and the service keeps running on what it had.
 - **Alerting** — webhook (Teams and Slack understood natively) or SMTP, on cycle failure,
   authentication failure, and a feed that has gone quiet. Plus an optional daily digest.
 - **A status endpoint** on localhost with `/health`, `/status` and Prometheus `/metrics`.
 - **Run history** in SQLite: every cycle and every per-resident action, behind the dashboard
   chart, the timeline and the CSV exports.
-- **Member-number QR credentials** — generated and printable today. Only the Alocity field
-  name is still outstanding, and that is one setting.
+- **36-bit QR credentials from member numbers** — 075235A becomes card number 7523501, shown
+  in decimal, hex and binary with the bits used, so it can be checked against a reader. The
+  width, the layout, whether a facility code is included and what the QR encodes are all
+  settings, because the exact layout Alocity expects is still to be confirmed.
 - **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
   touching a live account.
 - **A built-in self-test** — `alocity-link verify` drives a complete dry run and live run
