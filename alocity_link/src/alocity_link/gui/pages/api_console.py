@@ -29,7 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...alocity_client import Exchange, client_from_config
+from ...alocity_client import Exchange
+from ... import connectivity
 from ...schema import get_value
 from ..context import AppContext
 from ..engine_bridge import Task
@@ -198,28 +199,32 @@ class ApiConsolePage(QWidget):
 
     def _call(self, key: str, values: dict[str, str]) -> tuple[Any, Exchange | None]:
         captured: list[Exchange] = []
-        client = client_from_config(self.context.config, observer=captured.append)
+        # The shared client, so a token taken here survives to the next call instead of
+        # this screen minting one per button press. Raises if the service holds the token.
+        client = connectivity.interactive_client(self.context.config, observer=captured.append)
 
         if key == "auth":
+            # The one place a *new* token is the point: this button exists to show the
+            # /accesstoken exchange itself. Everything else below reuses what it returns.
             payload: Any = client.authenticate()
         elif key == "users":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.raw_request("GET", "/user/page", params={
                 "pageNumber": int(values.get("pageNumber") or 1),
                 "pageSize": int(values.get("pageSize") or 50),
             })
         elif key == "all_users":
-            client.authenticate()
+            client.ensure_authenticated()
             users = client.get_users()
             payload = [
                 {"id": user.user_id, "email": user.email, "name": user.display_name}
                 for user in users
             ]
         elif key == "groups":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.get_groups()
         elif key == "create":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.create_user({
                 "email": values.get("email", ""),
                 "firstName": values.get("firstName", ""),
@@ -228,11 +233,11 @@ class ApiConsolePage(QWidget):
                 "localeISO2": str(get_value(self.context.config, "vendor_source.locale_iso2", "en")),
             })
         elif key == "associate":
-            client.authenticate()
+            client.ensure_authenticated()
             client.associate_users_with_group(values.get("groupId", ""), [values.get("userId", "")])
             payload = {"associated": values.get("userId")}
         elif key == "selfie":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.create_selfie_invitation(
                 values.get("userId", ""),
                 valid_days=int(values.get("validDays") or 7),
@@ -240,13 +245,13 @@ class ApiConsolePage(QWidget):
                 send_by_text=bool(get_value(self.context.config, "enrollment_timing.send_selfie_by_text", True)),
             )
         elif key == "credential":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.create_mobile_credential(values.get("userId", ""))
         elif key == "delete":
-            client.authenticate()
+            client.ensure_authenticated()
             payload = client.delete_user(values.get("userId", ""))
         else:
-            client.authenticate()
+            client.ensure_authenticated()
             body = json.loads(values["body"]) if values.get("body", "").strip() else None
             payload = client.raw_request(
                 values.get("method", "GET").upper(), values.get("path", "/"), json_body=body

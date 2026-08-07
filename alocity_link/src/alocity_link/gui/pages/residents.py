@@ -215,14 +215,14 @@ class ResidentsPage(QWidget):
         self._apply_filter()
 
     def _load_directory(self) -> None:
-        from ...alocity_client import client_from_config
+        from ... import connectivity
 
         self.directory_button.setEnabled(False)
         self.banner.set_text("Reading the Alocity user directory…", "info")
 
         def work() -> dict[str, Any]:
-            client = client_from_config(self.context.config)
-            client.authenticate()
+            client = connectivity.interactive_client(self.context.config)
+            client.ensure_authenticated()
             return {user.email: user for user in client.get_users()}
 
         Task.submit(work, self._directory_loaded, self._directory_failed)

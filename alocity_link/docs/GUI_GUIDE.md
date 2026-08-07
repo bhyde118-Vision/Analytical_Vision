@@ -52,7 +52,7 @@ something about it.
 | Light | Green | Amber | Red | Grey |
 | --- | --- | --- | --- | --- |
 | **Vendor feed** | today's file received, or the source is reachable | reachable, but nothing waiting or nothing today | unreachable | not checked |
-| **Alocity API** | authenticated | authenticated, with errors | not authenticated, or the call failed | no access key yet |
+| **Alocity API** | authenticated | authenticated with errors, or the token is *contested* | not authenticated, or the call failed | no access key yet |
 | **Windows Service** | running | — | installed but stopped | not installed |
 
 **Where the answers come from.** While the service — or the engine in this application — is
@@ -69,6 +69,39 @@ The service light is a local query and refreshes every few seconds regardless.
 
 **Check now** forces all three immediately. While a service holds the token it re-reports
 from the heartbeat rather than authenticating — the rule holds even when you ask for it.
+
+A check that does run reuses the token the application already holds, so only the first one
+in an hour costs anything. The detail line says which happened: *Took a new token* or
+*Reused the token already held*. It reads a single row rather than the whole directory —
+lighting a lamp green should not cost more than the thing it reports on.
+
+### One access token, shared by every screen
+
+Alocity keeps exactly one token valid per account, and issuing a new one silently
+invalidates whoever held the last. Two consequences show up throughout this guide:
+
+**Every screen shares one token.** The lights, the two test buttons, **Residents → Load the
+Alocity directory**, the wizard and the API console all draw on the same one, held until it
+is within two minutes of expiring. Testing the connection twice in a row costs nothing the
+second time, and says so: *Connected, on the token already held*.
+
+**Nothing authenticates while an engine is running.** Press a test button while the service
+is mid-cycle and it stops with an explanation rather than taking a token the service is
+using:
+
+> The service is running and holds the Alocity access token. Alocity only keeps one token
+> valid per account, so asking for another here would break the cycle that is using it.
+
+Stop the service, or read the Alocity light — which reports what the service is seeing for
+free. `alocity-link check` behaves identically from the command line. The one exception is
+**API console → Authenticate**, whose entire purpose is to show the `/accesstoken` exchange;
+it takes a fresh token deliberately, and is still refused while an engine is running.
+
+**If the Alocity light says *token contested***, the running engine has had to replace its
+token more than a long backfill needs. Something else is authenticating against this account
+— a second copy of the application, another machine, another integration — and each time it
+does, this run's token dies. The run recovers every time, so it shows up as a slow, noisy
+backfill rather than a failed one.
 
 ### Header
 
@@ -604,7 +637,8 @@ without a code change.
 
 **Self-test** builds a throwaway installation, starts a built-in mock Alocity API, and
 drives a complete dry run and live run through it — ingestion, reconciliation, user
-creation, both sweeps, idempotency and state. Twenty checks, nothing real read or written.
+creation, both sweeps, idempotency and state. Twenty-one checks, nothing real read or
+written.
 If it passes, everything except your own credentials and connectivity is known good. This is
 the first thing to run on a machine that is behaving strangely.
 

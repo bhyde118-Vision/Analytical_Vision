@@ -80,6 +80,42 @@ def may_authenticate(status: dict[str, Any] | None) -> bool:
     return not heartbeat_is_live(status)
 
 
+def interactive_client(
+    config: dict[str, Any],
+    *,
+    observer: Any = None,
+    status: dict[str, Any] | None = None,
+):
+    """The Alocity client for anything the operator triggered from a screen.
+
+    Two rules in one call, so that no screen has to remember either:
+
+    * **One token per process.** Every screen shares a single client, so a token taken by
+      the Settings test button is the token the API console uses afterwards. Nothing in the
+      application authenticates per button press.
+    * **Never while an engine is running.** If the service — or an engine started from this
+      window — holds the token, taking another would invalidate it mid-cycle. That raises
+      :class:`TokenHeldElsewhere` rather than silently breaking the run.
+
+    :raises TokenHeldElsewhere: when something else is running and holds the token.
+    """
+    from .alocity_client import shared_client
+    from .errors import TokenHeldElsewhere
+
+    status = runtime.read_status() if status is None else status
+    if not may_authenticate(status):
+        runner = str((status or {}).get("runner") or "engine")
+        raise TokenHeldElsewhere(
+            f"The {runner} is running and holds the Alocity access token. Alocity only "
+            f"keeps one token valid per account, so asking for another here would break "
+            f"the cycle that is using it.\n\n"
+            f"Stop the service (or the run in this window) and try again — or read the "
+            f"Alocity connection light, which reports what the {runner} is seeing without "
+            f"taking a token at all."
+        )
+    return shared_client(config, observer=observer)
+
+
 def alocity_from_status(status: dict[str, Any] | None) -> Probe | None:
     """The Alocity light, taken from the heartbeat. ``None`` when there is no heartbeat."""
     if not heartbeat_is_live(status):
@@ -99,8 +135,29 @@ def alocity_from_status(status: dict[str, Any] | None) -> Probe | None:
             f"{api.get('rate_used_last_minute', 0)} of "
             f"{api.get('rate_limit', 100)} in the last minute."
         )
-        return Probe(ALOCITY, DEGRADED if error else OK,
-                     "Authenticated" if not error else "Authenticated, with errors",
+
+        # One token per run is the expected shape; a second is normal on a backfill that
+        # outlives one. Beyond that, something else on this account keeps authenticating
+        # and knocking this run's token out — worth saying plainly, because the symptom
+        # otherwise looks like random 401s.
+        tokens = int(api.get("tokens_this_run") or 0)
+        contested = tokens > 2
+        if tokens:
+            detail += f" {tokens} token(s) taken this run."
+        if contested:
+            detail += (
+                "\n\nThat is more than a long run needs. Alocity keeps one token valid per "
+                "account, so something else — another copy of this application, or another "
+                "integration — is authenticating and invalidating this one."
+            )
+
+        state = DEGRADED if (error or contested) else OK
+        summary = "Authenticated"
+        if error:
+            summary = "Authenticated, with errors"
+        elif contested:
+            summary = "Authenticated, token contested"
+        return Probe(ALOCITY, state, summary,
                      detail if not error else f"{detail}\n\nLast error: {error}",
                      source="heartbeat", checked_at=status.get("written_at"))
 
@@ -181,7 +238,7 @@ def probe_alocity(config: dict[str, Any]) -> Probe:
     Only ever called when :func:`may_authenticate` has said so — this takes a token, and
     taking one invalidates whatever token an engine already holds.
     """
-    from .alocity_client import client_from_config
+    from .alocity_client import shared_client
     from .errors import AlocityLinkError
 
     if not str(get_value(config, "alocity_api.access_key", "") or "").strip():
@@ -190,14 +247,20 @@ def probe_alocity(config: dict[str, Any]) -> Probe:
                      source="probe", checked_at=_now())
 
     try:
-        client = client_from_config(config)
+        # The shared client, so the light refreshing on its timer costs one token an hour
+        # rather than one token per refresh. Most checks spend no token at all: they reuse
+        # the one already held and simply confirm it still works.
+        client = shared_client(config)
         # A status light answers now or not at all. The engine's retry ladder is right for
         # a cycle that must not fail over one blip, and wrong here: a mistyped base URL
         # would leave the light spinning through 2s, 4s and 8s of back-off.
         client.max_retries = 1
         client.timeout = min(client.timeout, 10)
-        client.authenticate()
-        users = client.get_users()
+        fresh = not client.token_is_usable
+        client.ensure_authenticated()
+        # One row, not the whole directory. This runs on a timer; reading 4,500 users to
+        # light a lamp green would cost more than the thing it is reporting on.
+        client.raw_request("GET", "/user/page", params={"pageNumber": 1, "pageSize": 1})
     except AlocityLinkError as exc:
         return Probe(ALOCITY, DOWN, "Failed", str(exc), source="probe", checked_at=_now())
     except Exception as exc:  # pragma: no cover - network-specific failures
@@ -207,8 +270,9 @@ def probe_alocity(config: dict[str, Any]) -> Probe:
     expires = client.token_expires_at
     return Probe(
         ALOCITY, OK, "Authenticated",
-        f"{len(users)} user(s) readable"
-        + (f", token expires {expires.astimezone():%H:%M}." if expires else "."),
+        ("Took a new token. " if fresh else "Reused the token already held. ")
+        + "The API answered."
+        + (f" Token expires {expires.astimezone():%H:%M}." if expires else ""),
         source="probe", checked_at=_now(),
     )
 

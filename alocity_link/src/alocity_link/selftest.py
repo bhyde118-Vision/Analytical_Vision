@@ -204,6 +204,16 @@ def run_self_test(*, on_step: Callable[[Check], None] | None = None) -> SelfTest
                 "re-running the same export created nobody",
             )
 
+            # Alocity keeps one token valid per account, so a run that takes a second one
+            # has invalidated its own first. Everything above — two full cycles, both
+            # sweeps, ~20 calls — must have travelled on a single token.
+            record(
+                "One token for the whole run",
+                engine.client.token_count == 1,
+                f"{engine.client.request_count} request(s) on 1 token, "
+                f"reused rather than re-fetched",
+            )
+
         # ---- 6. state -------------------------------------------------------------
         from .state_store import read_snapshot
 

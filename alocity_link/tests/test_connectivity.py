@@ -12,9 +12,18 @@ import threading
 
 import pytest
 
+from alocity_link import alocity_client
 from alocity_link import connectivity as conn
 from alocity_link.schema import set_value
 from alocity_link.tools import mock_alocity
+
+
+@pytest.fixture(autouse=True)
+def _fresh_shared_client():
+    """The probe reuses a process-wide client, so it must not leak between tests."""
+    alocity_client.reset_shared_client()
+    yield
+    alocity_client.reset_shared_client()
 
 
 def heartbeat(**overrides) -> dict:
@@ -136,7 +145,48 @@ def test_alocity_is_green_when_it_answers(config, home):
         server.server_close()
 
     assert probe.state == conn.OK
-    assert "user(s) readable" in probe.detail
+    assert "The API answered" in probe.detail
+    assert "Took a new token" in probe.detail
+
+
+def test_a_repeated_alocity_check_spends_no_second_token(config, home):
+    """This runs on a timer. One token an hour, not one token per refresh."""
+    server = mock_alocity.serve(0, seed=2)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        set_value(config, "alocity_api.base_url",
+                  f"http://127.0.0.1:{port}/v1/integration-management")
+        first = conn.probe_alocity(config)
+        second = conn.probe_alocity(config)
+        third = conn.probe_alocity(config)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert first.state == second.state == third.state == conn.OK
+    assert "Took a new token" in first.detail
+    for repeat in (second, third):
+        assert "Reused the token already held" in repeat.detail
+
+
+def test_the_alocity_check_does_not_read_the_whole_directory(config, home):
+    """Lighting a lamp green must cost less than the thing it reports on."""
+    server = mock_alocity.serve(0, seed=250)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        set_value(config, "alocity_api.base_url",
+                  f"http://127.0.0.1:{port}/v1/integration-management")
+        set_value(config, "alocity_api.page_size", 200)
+        conn.probe_alocity(config)
+        client = alocity_client.shared_client(config)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # One token, one single-row page. Paging 250 users would have cost several more.
+    assert client.request_count == 2, "the status light read more than it needed to"
 
 
 def test_alocity_with_no_access_key_is_off_rather_than_failed(config, home):

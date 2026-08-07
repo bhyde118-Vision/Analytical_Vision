@@ -6,6 +6,7 @@ config.json, state file or log.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -120,3 +121,59 @@ class FakeClient:
 
 def record(email: str, first: str = "Test", last: str = "Resident") -> VendorRecord:
     return VendorRecord(first_name=first, last_name=last, email=email, phone="+19545550100")
+
+
+# --------------------------------------------------------------------------------------
+# HTTP-level doubles, for the tests that exercise the client itself
+# --------------------------------------------------------------------------------------
+
+class FakeResponse:
+    def __init__(self, status_code: int = 200, payload: Any = None, text: str | None = None,
+                 headers: dict[str, str] | None = None) -> None:
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text if text is not None else json.dumps(payload)
+        self.headers = headers or {}
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status_code < 300
+
+    def json(self) -> Any:
+        if self._payload is None:
+            raise ValueError("no json")
+        return self._payload
+
+
+def envelope(payload: Any = None, events: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """Alocity wraps every response, successful or not, in this shape."""
+    return {"hasErrors": bool(events), "applicationEvents": events or [], "payload": payload}
+
+
+class FakeSession:
+    """Replays a queued list of responses and records what was asked for."""
+
+    def __init__(self, responses: list[FakeResponse]) -> None:
+        self.responses = list(responses)
+        self.calls: list[dict[str, Any]] = []
+
+    def request(self, method, url, json=None, params=None, headers=None, timeout=None, verify=True):
+        self.calls.append({
+            "method": method, "url": url, "json": json, "params": params, "headers": headers or {},
+        })
+        if not self.responses:
+            raise AssertionError(f"No queued response for {method} {url}")
+        return self.responses.pop(0)
+
+
+def make_client(responses: list[FakeResponse], **kwargs):
+    from alocity_link.alocity_client import AlocityClient
+
+    session = FakeSession(responses)
+    client = AlocityClient(
+        "https://api.example.test/v1/integration-management",
+        "test-key",
+        session=session,
+        **kwargs,
+    )
+    return client, session

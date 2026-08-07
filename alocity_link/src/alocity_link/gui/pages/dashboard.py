@@ -416,17 +416,19 @@ class DashboardPage(QWidget):
         self.refresh_history()
 
     def _on_test(self) -> None:
-        from ...alocity_client import client_from_config
+        from ... import connectivity
 
-        self.action_result.setText("Authenticating with Alocity…")
+        self.action_result.setText("Checking the Alocity connection…")
 
         def work() -> str:
-            client = client_from_config(self.context.config)
-            client.authenticate()
+            client = connectivity.interactive_client(self.context.config)
+            reused = client.token_is_usable
+            client.ensure_authenticated()
             users = client.get_users()
             expiry = client.token_expires_at
             return (
-                f"Authenticated. {len(users)} user(s) readable"
+                ("Connected, on the token already held. " if reused else "Authenticated. ")
+                + f"{len(users)} user(s) readable"
                 + (f", token expires {expiry.astimezone():%H:%M}." if expiry else ".")
             )
 

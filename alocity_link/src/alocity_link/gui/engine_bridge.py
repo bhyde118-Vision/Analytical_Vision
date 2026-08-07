@@ -173,6 +173,11 @@ class EngineController(QObject):
     def start(self, *, dry_run: bool | None = None, loop: bool = True) -> None:
         if self.running:
             return
+        # The engine is about to take its own token, which invalidates whatever this
+        # window was holding. Drop it now, so nothing tries to reuse a token that Alocity
+        # has already retired — and so the engine's is the only one in play.
+        from ..alocity_client import reset_shared_client
+        reset_shared_client()
         thread = _EngineThread(self.config, self.bus, dry_run, loop)
         thread.started_ok.connect(self.started.emit)
         thread.failed.connect(self.failed.emit)

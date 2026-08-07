@@ -54,11 +54,26 @@ carried in the error so nothing fails silently.
 
 ## Authentication and the session
 
-- `POST /accesstoken` takes `{"accessKey": "…"}` and returns a short-lived JWT as its payload.
+- `POST /accesstoken` takes `{"accessKey": "…"}` and returns a JWT as its payload, valid for
+  about an hour. The expiry is read from the token's own `exp` claim rather than assumed;
+  a token that is not a readable JWT is treated as lasting an hour.
 - Every other call carries it as `Authorization: Bearer <jwt>`.
 - **Generating a new token immediately invalidates the previous one**, so one token is
-  fetched per run and reused — never one per call.
-- A 401 on any call triggers a single re-authentication and one retry of that call.
+  fetched per run and reused — never one per call, per cycle or per screen. A
+  4,500-resident backfill is ~9,000 requests on a single token.
+- **The token is replaced only when it is within two minutes of expiring.** The margin
+  exists so the refresh happens between calls, at a moment of our choosing, rather than as
+  a 401 half way through creating a resident. A ninety-minute backfill therefore costs two
+  tokens; an idle day costs a handful.
+- **Nothing takes a token while another process holds one.** The desktop application shares
+  a single token across every screen, and refuses to authenticate at all while the service
+  is running — see `connectivity.interactive_client`. The lights report from the running
+  engine's heartbeat instead, which costs nothing.
+- A 401 on any call triggers a single re-authentication and one retry of that call. With
+  the expiry margin in place this should be rare: reaching it means the token died earlier
+  than its `exp` claimed, which in practice means something else authenticated against the
+  same account. The client logs how much time was left, because that distinguishes "the
+  token expired" from "somebody took it".
 - **Reissuing the access key in the Alocity portal deactivates every other active key on the
   account.** If authentication suddenly starts failing with `error_accesskey_is_inactive`
   after previously working, that is the most likely explanation — not a code fault.

@@ -27,6 +27,15 @@ class StateLockError(AlocityLinkError):
     """Another instance already holds the state file lock."""
 
 
+class TokenHeldElsewhere(AlocityLinkError):
+    """A running engine holds the Alocity token, so this process must not take one.
+
+    Alocity issues one valid token per account: asking for a new one invalidates the
+    previous holder's. Raised instead of quietly authenticating, because the cost of
+    getting this wrong is a backfill that dies half way through for no visible reason.
+    """
+
+
 class ApiError(AlocityLinkError):
     """A call to the Alocity API did not succeed.
 

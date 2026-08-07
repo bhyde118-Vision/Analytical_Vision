@@ -205,8 +205,8 @@ def _command_run(config: dict[str, Any], args: argparse.Namespace) -> int:
 
 
 def _command_check(config: dict[str, Any], *, offline: bool = False) -> int:
-    from .alocity_client import client_from_config
-    from .errors import ApiError
+    from . import connectivity
+    from .errors import ApiError, TokenHeldElsewhere
     from .vendor_source import source_from_config
 
     print(f"\n{APP_NAME} {__version__} — configuration check\n")
@@ -231,9 +231,19 @@ def _command_check(config: dict[str, Any], *, offline: bool = False) -> int:
         failures += 1
         print(f"  {_colour('FAIL', RED)}  vendor source — {exc}")
 
-    client = client_from_config(config)
+    # Proving the API works must not break whatever is already using it. Alocity keeps one
+    # token valid per account, so if the service is mid-cycle this stops rather than
+    # quietly cutting its token away.
     try:
-        client.authenticate()
+        client = connectivity.interactive_client(config)
+    except TokenHeldElsewhere as exc:
+        print(f"  {_colour('SKIP', YELLOW)}  Alocity — {exc}")
+        print()
+        print(_colour("  The vendor source was checked. Alocity was not.", YELLOW))
+        return 1 if failures else 0
+
+    try:
+        client.ensure_authenticated()
         expiry = client.token_expires_at.isoformat() if client.token_expires_at else "unknown"
         print(f"  {_colour('OK', GREEN)}    Alocity authentication — token acquired, expires {expiry}")
     except ApiError as exc:

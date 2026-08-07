@@ -926,6 +926,10 @@ class Engine:
                     if self.client and self.client.token_expires_at else None
                 ),
                 "requests_this_run": self.client.request_count if self.client else 0,
+                # Should read 1 for an ordinary run, and 2 for a backfill long enough to
+                # outlive one token. A climbing number means something else is
+                # authenticating against this account and cutting the run's token away.
+                "tokens_this_run": self.client.token_count if self.client else 0,
                 "rate_used_last_minute": self.client.limiter.used_in_window if self.client else 0,
                 "rate_limit": int(get_value(self.config, "alocity_api.max_requests_per_minute", 100) or 100),
             },

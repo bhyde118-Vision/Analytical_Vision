@@ -3,62 +3,16 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import pytest
 
-from alocity_link.alocity_client import AlocityClient, RateLimiter, _jwt_expiry
+from alocity_link.alocity_client import RateLimiter, _jwt_expiry
 from alocity_link.errors import ApiError, AuthError, RateLimitError, UserNotFoundError
 
+from conftest import FakeResponse, envelope, make_client  # noqa: E402
 
-class FakeResponse:
-    def __init__(self, status_code: int = 200, payload: Any = None, text: str | None = None,
-                 headers: dict[str, str] | None = None) -> None:
-        self.status_code = status_code
-        self._payload = payload
-        self.text = text if text is not None else json.dumps(payload)
-        self.headers = headers or {}
-
-    @property
-    def ok(self) -> bool:
-        return 200 <= self.status_code < 300
-
-    def json(self) -> Any:
-        if self._payload is None:
-            raise ValueError("no json")
-        return self._payload
-
-
-def envelope(payload: Any = None, events: list[dict[str, str]] | None = None) -> dict[str, Any]:
-    return {"hasErrors": bool(events), "applicationEvents": events or [], "payload": payload}
-
-
-class FakeSession:
-    """Replays a queued list of responses and records what was asked for."""
-
-    def __init__(self, responses: list[FakeResponse]) -> None:
-        self.responses = list(responses)
-        self.calls: list[dict[str, Any]] = []
-
-    def request(self, method, url, json=None, params=None, headers=None, timeout=None, verify=True):
-        self.calls.append({
-            "method": method, "url": url, "json": json, "params": params, "headers": headers or {},
-        })
-        if not self.responses:
-            raise AssertionError(f"No queued response for {method} {url}")
-        return self.responses.pop(0)
-
-
-def make_client(responses: list[FakeResponse], **kwargs) -> tuple[AlocityClient, FakeSession]:
-    session = FakeSession(responses)
-    client = AlocityClient(
-        "https://api.example.test/v1/integration-management",
-        "test-key",
-        session=session,
-        **kwargs,
-    )
-    return client, session
-
+# Those doubles live in conftest, which pytest guarantees is importable however the suite
+# is invoked. See the note there.
 
 TOKEN = "header.eyJleHAiOjQ4ODM5NTUyMDB9.signature"  # exp = 2124-10-06
 

@@ -102,6 +102,52 @@ twice and nobody is skipped.
 
 ---
 
+## The access token
+
+`POST /accesstoken` exchanges the long-lived access key for a JWT that lasts about an hour.
+**Alocity keeps exactly one token valid per account**: issuing a new one silently
+invalidates whoever was holding the last. Everything below follows from that single fact.
+
+**One token is fetched and reused.** Not one per cycle, not one per screen, and never one
+per call. A 4,500-resident backfill is roughly 9,000 requests on a single token. A
+replacement is taken only once the held one is within two minutes of expiring, which is why
+a ninety-minute backfill costs two tokens and an ordinary day costs a handful.
+
+**The desktop application shares one token across every screen.** The connection lights, the
+Settings and Dashboard test buttons, the directory load on Residents, the setup wizard and
+the API console all draw on the same one. Testing the connection twice in a row costs
+nothing the second time — it reuses what is already held and simply confirms it still works.
+
+**Nothing takes a token while an engine is running.** If the service — or a run started from
+the window — holds the token, the application will not authenticate at all. Press a test
+button then and it says so, and points at the Alocity connection light, which reports what
+the running engine is seeing for free. `alocity-link check` behaves the same way and skips
+the Alocity half rather than breaking a live cycle.
+
+The one deliberate exception is **API console → Authenticate**, whose entire purpose is to
+show the `/accesstoken` exchange. It does take a fresh token, and it is still refused while
+an engine is running.
+
+### When the count climbs
+
+The heartbeat records how many tokens the current run has taken, and the Alocity light
+shows it. One is normal. Two on a long backfill is normal. **More than that means something
+else is authenticating against this account** — a second copy of the application, a
+colleague's machine, another integration, or a script — and each time it does, this run's
+token dies and has to be replaced. The light turns amber and says "token contested"; the log
+carries the matching line:
+
+```
+2026-08-07 10:22:14 WARNING alocity_client 401 on POST /user with 41m left on the token —
+                            it was invalidated early, most likely because something else
+                            authenticated against this account.
+```
+
+The run recovers each time — it takes a new token and retries — so this shows up as a slow,
+noisy backfill rather than a failed one. It is still worth tracking down.
+
+---
+
 ## Checking on it
 
 | Task | How |
@@ -116,7 +162,7 @@ twice and nobody is skipped.
 | Who is still pending? | **Residents**, filtered to "Awaiting a selfie invitation" or "Awaiting a mobile credential". |
 | Change a setting | **Settings**, **Vendor feed** or **Column mapping**, then Save. A running service picks the change up on its next poll — no restart, no reinstall, no code change. |
 | Stop it | **Service** tab → Stop, or `Stop-Service AlocityLink`. |
-| Is the installation itself sound? | `alocity-link verify` — 20 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
+| Is the installation itself sound? | `alocity-link verify` — 21 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
 | Investigate an API problem | The **API console**, or `api_tester.bat`. Both show the exact raw request and response. |
 
 ### Monitoring from something else
@@ -207,6 +253,9 @@ aside, with its line number recorded earlier in the log. The other rows processe
 | `Config error: … base_url ends in '/accesstoken'` | The token endpoint's full URL was pasted into the base-URL field. Use the base only. |
 | `FAILED to start: Another … process already has … open` | Two instances. Only one may hold the state file — stop the service before running the engine from the application, and vice versa. |
 | `error_accesskey_is_inactive` | The key was deactivated on Alocity's side, most often because someone used "Reissue Access Key" in the portal — which deactivates every other key on the account. Nothing to fix here. |
+| "The service is running and holds the Alocity access token" | Not a fault — the guard working. Only one token is valid per account, so the application will not take one while the service is using it. Read the Alocity connection light instead, or stop the service first. |
+| The Alocity light says "token contested" | Something else is authenticating against this account and invalidating this run's token. Look for a second copy of the application, another machine, or another integration using the same access key. |
+| Repeated `401` in the log with time left on the token | The same cause as above. The run recovers each time, so the symptom is a slow, noisy backfill rather than a failed one. |
 | HTTP 401 with a plain-text `Unauthorized access` body | An account-level permissions state on Alocity's side. Observed once during the POC and it cleared on its own. See [API_REFERENCE.md](API_REFERENCE.md#known-issues). |
 | `error_user_not_updated` on a mobile credential | The resurrected-record defect. Check Residents → "On a known-bad Alocity record". Only Alocity can repair it; face enrollment is unaffected. |
 | `error_phonenumber_invalid_format` | Should not occur — every number is normalized to E.164 on the way in. If it does, the raw value did not look like a usable number; check the export. |

@@ -27,7 +27,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Iterable
 
 import requests
@@ -39,6 +39,17 @@ from .models import AlocityUser
 logger = get_logger("alocity_client")
 
 USER_AGENT = "AlocityLink/1.0 (+https://www.alocity.com)"
+
+#: How long before a token's own expiry to replace it. Alocity's tokens last about an
+#: hour; a request that leaves with two minutes on the clock will be answered. The margin
+#: exists so a refresh happens *between* calls, at a moment of our choosing, rather than
+#: as a 401 in the middle of creating a resident.
+TOKEN_REFRESH_MARGIN_SECONDS = 120
+
+#: Assumed lifetime when the token is not a readable JWT and carries no ``exp``. Only used
+#: to schedule a refresh; a token that outlives this is replaced early, which costs one
+#: extra call an hour, and one that dies sooner is still caught by the 401 path.
+TOKEN_ASSUMED_LIFETIME_SECONDS = 3600
 
 # Event codes Alocity returns that the application reacts to by name.
 EVENT_USER_NOT_FOUND = "error_user_not_found"
@@ -172,6 +183,9 @@ class AlocityClient:
         self._token_expires_at: datetime | None = None
         self._group_cache: dict[str, str] = {}
         self.request_count = 0
+        #: How many tokens this client has taken. Should be 1 for an ordinary run, and 2
+        #: for a backfill long enough to outlive one. Anything higher is worth explaining.
+        self.token_count = 0
 
     # ---------------------------------------------------------------- properties
     @property
@@ -209,15 +223,56 @@ class AlocityClient:
                 raw_body=str(payload)[:2000],
             )
 
+        now = datetime.now(timezone.utc)
         self._token = token
-        self._token_acquired_at = datetime.now(timezone.utc)
-        self._token_expires_at = _jwt_expiry(token)
-        logger.info("Authenticated with Alocity (JWT acquired).")
+        self._token_acquired_at = now
+        self._token_expires_at = _jwt_expiry(token) or now + timedelta(
+            seconds=TOKEN_ASSUMED_LIFETIME_SECONDS
+        )
+        self.token_count += 1
+        logger.info(
+            "Authenticated with Alocity (JWT acquired, valid %s). Token %d this run.",
+            _humanise_until(self._token_expires_at, now),
+            self.token_count,
+        )
         return token
 
+    @property
+    def token_seconds_remaining(self) -> float | None:
+        """Seconds until the held token expires. ``None`` when there is no token."""
+        if not self._token or self._token_expires_at is None:
+            return None
+        return (self._token_expires_at - datetime.now(timezone.utc)).total_seconds()
+
+    @property
+    def token_is_usable(self) -> bool:
+        """Whether the held token will still be valid when the next request lands.
+
+        The margin is the point: a token with ninety seconds left is *technically* valid
+        and is still replaced, because the alternative is discovering it expired half way
+        through a backfill and paying for that with a failed write.
+        """
+        remaining = self.token_seconds_remaining
+        if remaining is None:
+            return False
+        return remaining > TOKEN_REFRESH_MARGIN_SECONDS
+
     def ensure_authenticated(self) -> None:
-        if not self._token:
-            self.authenticate()
+        """Acquire a token only if there isn't a usable one already.
+
+        This is the whole token policy in three lines. One token is fetched and reused for
+        every call it can cover — a 4,500-resident backfill is ~9,000 requests on a single
+        token — and a replacement is taken only once the held one is genuinely close to
+        expiring. Nothing here re-authenticates per call, per cycle or per screen.
+        """
+        if self.token_is_usable:
+            return
+        if self._token:
+            logger.info(
+                "The Alocity token is within %ds of expiring — taking a replacement.",
+                TOKEN_REFRESH_MARGIN_SECONDS,
+            )
+        self.authenticate()
 
     def get_users(self, *, progress: Callable[[int, int], None] | None = None) -> list[AlocityUser]:
         """Endpoint 2 — every existing Alocity user, page by page.
@@ -430,9 +485,17 @@ class AlocityClient:
             exchange.response_text = response.text or ""
             self._notify(exchange)
 
-            # 401 — re-authenticate once, then retry this call.
+            # 401 — re-authenticate once, then retry this call. With the expiry margin in
+            # ensure_authenticated this should now be rare: reaching here means the token
+            # died earlier than its own `exp` claimed, which in practice means something
+            # else on the account took a token and invalidated ours.
             if response.status_code == 401 and authenticated and retry_on_401 and not reauthenticated:
-                logger.info("Received 401 on %s %s; re-authenticating and retrying once.", method, path)
+                logger.warning(
+                    "401 on %s %s with %s left on the token — it was invalidated early, "
+                    "most likely because something else authenticated against this "
+                    "account. Taking a new token and retrying once.",
+                    method, path, _humanise_seconds(self.token_seconds_remaining),
+                )
                 reauthenticated = True
                 self._token = None
                 try:
@@ -604,6 +667,26 @@ def _retry_after_seconds(header_value: str | None, attempt: int) -> float:
     return min(60.0, 5.0 * attempt)
 
 
+def _humanise_seconds(seconds: float | None) -> str:
+    """``None`` -> "no token"; otherwise a rounded, readable duration."""
+    if seconds is None:
+        return "no token"
+    if seconds <= 0:
+        return "0s"
+    if seconds < 90:
+        return f"{int(seconds)}s"
+    minutes = seconds / 60
+    if minutes < 90:
+        return f"{int(round(minutes))}m"
+    return f"{minutes / 60:.1f}h"
+
+
+def _humanise_until(expires_at: datetime | None, now: datetime) -> str:
+    if expires_at is None:
+        return "an unknown time"
+    return _humanise_seconds((expires_at - now).total_seconds())
+
+
 def _jwt_expiry(token: str) -> datetime | None:
     """Read ``exp`` out of a JWT without verifying it — for display only."""
     try:
@@ -623,7 +706,12 @@ def client_from_config(
     *,
     observer: Callable[[Exchange], None] | None = None,
 ) -> AlocityClient:
-    """Build a client straight from a validated configuration dictionary."""
+    """Build a client straight from a validated configuration dictionary.
+
+    This mints a *new* client, and therefore a new token the first time it is used. That
+    is right for the engine, which owns its token for the length of a run. It is wrong for
+    anything in the desktop application — use :func:`shared_client` there.
+    """
     from .schema import get_value
 
     return AlocityClient(
@@ -636,3 +724,83 @@ def client_from_config(
         page_size=int(get_value(config, "alocity_api.page_size", 200)),
         observer=observer,
     )
+
+
+# --------------------------------------------------------------------------------------
+# One token per process
+# --------------------------------------------------------------------------------------
+#
+# The desktop application touches Alocity from a dozen places: the API console, the
+# connection tests on Settings and the Dashboard, the directory load on Residents, both
+# tests in the setup wizard. Building a client per button press would take a token per
+# button press, and because Alocity invalidates the previous token on every issue, that
+# would mean every click quietly cut the ground out from under the last one — and out from
+# under a running service.
+#
+# So the whole process shares one client, and therefore one token, kept until it expires.
+
+_SHARED_LOCK = threading.Lock()
+_SHARED_CLIENT: AlocityClient | None = None
+_SHARED_IDENTITY: tuple | None = None
+
+
+def _connection_identity(config: dict[str, Any]) -> tuple:
+    """The settings that make a token what it is.
+
+    Deliberately excludes the throttle, the timeout and the retry budget: those change how
+    a client behaves but not who it is authenticated as, so changing them must not throw a
+    perfectly good token away.
+    """
+    from .schema import get_value
+
+    return (
+        str(get_value(config, "alocity_api.base_url", "")).rstrip("/"),
+        str(get_value(config, "alocity_api.access_key", "")),
+        bool(get_value(config, "alocity_api.verify_tls", True)),
+        int(get_value(config, "alocity_api.page_size", 200)),
+    )
+
+
+def shared_client(
+    config: dict[str, Any],
+    *,
+    observer: Callable[[Exchange], None] | None = None,
+) -> AlocityClient:
+    """The one client — and the one token — this process uses.
+
+    Returns the same instance for the same credentials, so a token acquired by the Settings
+    test button is still the token the API console uses ten minutes later. Settings that do
+    not change identity (the throttle, the timeout, the retry budget) are applied to the
+    live client in place; a change of base URL or access key builds a new one, because at
+    that point it genuinely is a different connection.
+    """
+    from .schema import get_value
+
+    global _SHARED_CLIENT, _SHARED_IDENTITY
+
+    identity = _connection_identity(config)
+    with _SHARED_LOCK:
+        if _SHARED_CLIENT is None or _SHARED_IDENTITY != identity:
+            _SHARED_CLIENT = client_from_config(config, observer=observer)
+            _SHARED_IDENTITY = identity
+        else:
+            client = _SHARED_CLIENT
+            client.limiter.max_per_minute = max(
+                1, int(get_value(config, "alocity_api.max_requests_per_minute", 100))
+            )
+            client.timeout = int(get_value(config, "alocity_api.timeout_seconds", 30))
+            client.max_retries = max(1, int(get_value(config, "alocity_api.max_retries", 3)))
+            client.observer = observer
+        return _SHARED_CLIENT
+
+
+def reset_shared_client() -> None:
+    """Drop the shared client, so the next caller starts a fresh connection.
+
+    Used when the engine is about to run in this process: the engine takes its own token,
+    and whatever the application was holding is invalid from that moment.
+    """
+    global _SHARED_CLIENT, _SHARED_IDENTITY
+    with _SHARED_LOCK:
+        _SHARED_CLIENT = None
+        _SHARED_IDENTITY = None

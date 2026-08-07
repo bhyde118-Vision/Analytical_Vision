@@ -345,16 +345,16 @@ class SetupWizard(QDialog):
 
     # ----------------------------------------------------------------- actions
     def _test_alocity(self) -> None:
-        from ...alocity_client import client_from_config
+        from ... import connectivity
 
         self._pull_all()
-        self.alocity_result.setText("Authenticating…")
+        self.alocity_result.setText("Connecting…")
         self.test_alocity_button.setEnabled(False)
         config = self.config
 
         def work() -> str:
-            client = client_from_config(config)
-            client.authenticate()
+            client = connectivity.interactive_client(config)
+            client.ensure_authenticated()
             users = client.get_users()
             return f"Connected. {len(users)} user(s) currently in this Alocity account."
 
@@ -373,7 +373,7 @@ class SetupWizard(QDialog):
         self.alocity_result.setStyleSheet(f"color: {palette['danger']};")
 
     def _load_groups(self) -> None:
-        from ...alocity_client import client_from_config
+        from ... import connectivity
 
         self._pull_all()
         self.load_groups_button.setEnabled(False)
@@ -382,8 +382,9 @@ class SetupWizard(QDialog):
         config = self.config
 
         def work() -> list[dict[str, Any]]:
-            client = client_from_config(config)
-            client.authenticate()
+            # Straight after the test above, so this normally spends no token at all.
+            client = connectivity.interactive_client(config)
+            client.ensure_authenticated()
             return client.get_groups()
 
         Task.submit(work, self._groups_loaded, self._groups_failed)

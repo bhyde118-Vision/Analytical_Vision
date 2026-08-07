@@ -66,6 +66,15 @@ because Alocity invalidates the previous access token whenever a new one is issu
 status light that broke a running backfill would be worse than no status light. Closing the
 window says which of the three cases you are in, rather than the same line every time.
 
+**One access token, reused.** Alocity keeps exactly one token valid per account: issuing a
+new one silently invalidates whoever held the last. So a token is fetched once and reused
+until it is within two minutes of expiring — a 4,500-resident backfill is ~9,000 requests on
+a single token — and the whole desktop application shares one, rather than minting a fresh
+one per button press. Nothing takes a token while an engine is running; press a test button
+then and it says so instead of quietly killing the cycle it was reporting on. If the token
+count climbs anyway, the Alocity light turns amber and says *token contested*, because that
+means something else is authenticating against the same account.
+
 **Service** — is it installed, is it running, what process id, what start type, what
 recovery policy, and when did its heartbeat last land. Install, start, stop, restart and
 uninstall from here, with an elevation prompt when the application is not running as
@@ -147,11 +156,11 @@ Everything the specification described is here, plus:
 - **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
   touching a live account.
 - **A built-in self-test** — `alocity-link verify` drives a complete dry run and live run
-  through a throwaway installation against that mock, in about a second. Twenty checks,
+  through a throwaway installation against that mock, in about a second. Twenty-one checks,
   nothing real read or written. If it passes, everything except the customer's own
   credentials and connectivity is known good.
 - **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.
-- **295 automated tests** — mocked where it matters, and real where it counts: full cycles
+- **437 automated tests** — mocked where it matters, and real where it counts: full cycles
   over HTTP against a mock Alocity, and over FTP against a real in-process FTP server.
 
 ## Quick start (from source)
@@ -185,7 +194,7 @@ On the target machine:
 
 ```powershell
 # 1. Copy the folder, e.g. to C:\AlocityLink
-.\alocity-link.exe verify               # 19 self-checks, touching nothing real
+.\alocity-link.exe verify               # 21 self-checks, touching nothing real
 # 2. Fill in Settings in AlocityLink.exe (or edit config.json) — the wizard opens by itself
 .\alocity-link.exe check                 # proves the feed, the API, and the access group
 .\alocity-link.exe --once --dry-run      # a safe preview of a real cycle
@@ -248,7 +257,7 @@ alocity_link/
 │  ├─ service/             the Windows Service wrapper and its install scripts
 │  ├─ branding/            palette and the generated application icon
 │  └─ tools/               the API tester and the mock Alocity API
-├─ tests/                  295 tests
+├─ tests/                  437 tests
 ├─ build/                  PyInstaller spec, build script, Inno Setup installer
 ├─ docs/                   installation, configuration, operations, developer, API
 └─ sample_data/            a sample vendor export

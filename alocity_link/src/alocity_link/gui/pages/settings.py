@@ -743,14 +743,16 @@ class SettingsPage(QWidget):
         self.test_output.appendHtml(f'<span style="color:{colour}">{text}</span>')
 
     def _test_alocity(self) -> None:
-        from ...alocity_client import client_from_config
+        from ... import connectivity
 
         config = self.collect()
-        self._append_test("Authenticating with Alocity…")
+        self._append_test("Checking the Alocity connection…")
 
         def work() -> str:
-            client = client_from_config(config)
-            client.authenticate()
+            # Uses the shared token if one is already held, and refuses outright if the
+            # service is running — testing a connection must not break the thing using it.
+            client = connectivity.interactive_client(config)
+            client.ensure_authenticated()
             users = client.get_users()
             group = client.resolve_group_id(
                 group_id=str(get_value(config, "group_assignment.default_group_id", "") or "") or None,
