@@ -91,7 +91,7 @@ def test_dry_run_reports_intended_writes(config, store, caplog):
 
     messages = " ".join(entry.getMessage() for entry in caplog.records)
     assert "[DRY RUN]" in messages
-    assert "Would CREATE user Jane Doe" in messages
+    assert "Would create Jane Doe <a@example.com>" in messages
 
 
 # ----------------------------------------------------------------- live create
@@ -170,12 +170,12 @@ def test_selfie_sweep_clears_the_pending_flag(config, store):
     provisioner = Provisioner(client, store, config, dry_run=False)
     store.record_provisioned("jane@example.com", "id-1")
 
-    sent, errors = provisioner.sweep_selfie_invitations()
+    result = provisioner.sweep_selfie_invitations()
 
-    assert (sent, errors) == (1, [])
+    assert (result.sent, result.errors) == (1, [])
     assert client.invitations == ["id-1"]
     assert store.get_managed("jane@example.com").selfie_pending is False
-    assert provisioner.sweep_selfie_invitations()[0] == 0  # nobody is pending the second time
+    assert provisioner.sweep_selfie_invitations().sent == 0  # nobody is pending the second time
 
 
 def test_a_failed_invitation_stays_pending_for_the_next_sweep(config, store):
@@ -185,10 +185,10 @@ def test_a_failed_invitation_stays_pending_for_the_next_sweep(config, store):
     store.record_provisioned("jane@example.com", "id-1")
     store.record_provisioned("john@example.com", "id-2")
 
-    sent, errors = provisioner.sweep_selfie_invitations()
+    result = provisioner.sweep_selfie_invitations()
 
-    assert sent == 1
-    assert len(errors) == 1
+    assert result.sent == 1
+    assert len(result.errors) == 1
     assert store.get_managed("jane@example.com").selfie_pending is True
     assert store.get_managed("john@example.com").selfie_pending is False
 
@@ -216,9 +216,9 @@ def test_the_resurrected_record_defect_is_detected_and_remembered(config, store,
     provisioner = Provisioner(client, store, config, dry_run=False)
     store.record_provisioned("jane@example.com", "id-1")
 
-    issued, errors = provisioner.sweep_mobile_credentials()
+    result = provisioner.sweep_mobile_credentials()
 
-    assert issued == 0 and len(errors) == 1
+    assert result.sent == 0 and len(result.errors) == 1
     assert store.is_known_bad("id-1")
 
     # A later resident landing on that same id is warned about at creation time.

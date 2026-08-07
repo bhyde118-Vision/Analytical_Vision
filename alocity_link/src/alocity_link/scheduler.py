@@ -147,6 +147,7 @@ class Engine:
             config.get("_config_path") or paths.config_path()
         )
         self._config_mtime = config_mtime(self.config_path)
+        self._sweeps_today = {"invitations": 0, "credentials": 0, "day": ""}
         self._reload_count = 0
         self._last_reload_at: datetime | None = None
         self._last_reload_summary: str | None = None
@@ -159,18 +160,17 @@ class Engine:
         self._set_state(runtime.STATE_STARTING, "starting up")
 
         mode_word = "DRY-RUN" if self.dry_run else "LIVE"
+        logger.info(
+            "Alocity Link %s starting for %s — %s, %s, timezone %s.",
+            __version__, get_value(self.config, "customer", "?"), self.runner,
+            get_value(self.config, "vendor_source.mode", "?"), get_value(self.config, "timezone", "?"),
+        )
         if self.dry_run:
             logger.warning(
-                "Running in DRY-RUN mode (config.json execution_mode.mode) — no real Alocity "
-                "writes will occur."
+                "DRY RUN — reads are real, every write is withheld. Nothing reaches a resident."
             )
         else:
-            logger.warning("Running in LIVE mode — real users, invitations and credentials.")
-
-        logger.info(
-            "Alocity Link %s starting for %s (%s, runner=%s).",
-            __version__, get_value(self.config, "customer", "?"), mode_word, self.runner,
-        )
+            logger.warning("LIVE — real users, real invitations, real credentials.")
         self.bus.publish("service", f"Alocity Link started in {mode_word} mode.", mode=mode_word)
 
         try:
@@ -334,6 +334,8 @@ class Engine:
             summary.new_users_created = created
             summary.errors += create_errors
 
+            interrupted = self.provisioner is not None and not self.provisioner.last_run_completed
+
             if self.dry_run:
                 # A dry run is a preview, not a run. Deliberately not recording the file as
                 # processed means the very same export is picked up for real the moment the
@@ -342,11 +344,18 @@ class Engine:
                     "%s is left unprocessed because this was a dry run; switching to live "
                     "mode will pick it up again.", target.name,
                 )
+            elif interrupted:
+                # Half a file is not a processed file: marking it would strand every
+                # resident who had not been reached when the stop arrived.
+                logger.warning(
+                    "%s is left unprocessed because the cycle was stopped part-way; the "
+                    "remaining residents are created on the next cycle.", target.name,
+                )
             else:
                 self.state.mark_file_processed(target.name, rows=len(parsed.records))
             self.state.mark_cycle()
             self.state.save()
-            if not self.dry_run and self.source is not None:
+            if not self.dry_run and not interrupted and self.source is not None:
                 try:
                     self.source.after_processed(target.name)
                 except Exception as exc:  # pragma: no cover - archiving is best effort
@@ -394,10 +403,16 @@ class Engine:
         assert self.source is not None
         data = self.source.read_file(target.name)
         parsed = parse_export(data, self.config, filename=target.name)
-        logger.info(
-            "Parsed %s: %d usable row(s), %d set aside.",
-            target.name, len(parsed.records), len(parsed.skipped),
-        )
+
+        # One line for the whole parse, including why any row was set aside. Two lines
+        # saying nearly the same thing is how a log stops being read.
+        if parsed.skipped:
+            logger.warning(
+                "Parsed %s: %d usable, %d set aside — %s",
+                target.name, len(parsed.records), len(parsed.skipped), parsed.skipped_summary(),
+            )
+        else:
+            logger.info("Parsed %s: %d usable row(s).", target.name, len(parsed.records))
         return parsed
 
     def preview_cycle(self) -> dict[str, Any]:
@@ -416,6 +431,10 @@ class Engine:
         data = self.source.read_file(target.name)  # type: ignore[union-attr]
         parsed = parse_export(data, self.config, filename=target.name)
         alocity_users = self.client.get_users()
+        logger.debug(
+            "Preview of %s: %d usable, %d set aside.",
+            target.name, len(parsed.records), len(parsed.skipped),
+        )
         result = reconcile(
             parsed.records,
             alocity_users,
@@ -439,46 +458,62 @@ class Engine:
             raise RuntimeError("Engine.start() must be called first.")
         now = local_now(self.config)
         self._set_state(runtime.STATE_WORKING, "sending selfie invitations")
-        sent, errors = self.provisioner.sweep_selfie_invitations(
+        result = self.provisioner.sweep_selfie_invitations(
             should_continue=lambda: not self._stop.is_set()
         )
-        self.state.mark_sweep_ran(SWEEP_SELFIE, now.date().isoformat())
+
+        # A sweep cut short by a service stop has not run today. Marking it would leave
+        # everyone it did not reach waiting until tomorrow for an invitation already due.
+        if result.completed:
+            self.state.mark_sweep_ran(SWEEP_SELFIE, now.date().isoformat())
         self.state.save()
-        if self._last_summary is not None:
-            self._last_summary.invitations_sent += sent
-        if sent:
-            self.bus.publish("sweep", f"Selfie sweep: {sent} invitation(s) sent.", count=sent)
+
+        self._roll_sweep_day(now)
+        self._sweeps_today["invitations"] += result.sent
+        if result.sent:
+            self.bus.publish("sweep", f"Selfie sweep: {result.sent} invitation(s) sent.",
+                             count=result.sent)
             self.history.record_action(
-                "sweep_selfie", f"{sent} invitation(s) sent",
+                "sweep_selfie", f"{result.sent} invitation(s) sent",
                 mode="dry_run" if self.dry_run else "live",
             )
-        if errors:
-            self.notifier.alert_cycle_failure(errors, "selfie sweep")
+        if result.errors:
+            self.notifier.alert_cycle_failure(result.errors, "selfie sweep")
         self._set_state(runtime.STATE_IDLE, "idle")
-        return sent
+        return result.sent
 
     def run_credential_sweep(self, *, force: bool = False) -> int:
         if self.provisioner is None:
             raise RuntimeError("Engine.start() must be called first.")
         now = local_now(self.config)
         self._set_state(runtime.STATE_WORKING, "issuing mobile credentials")
-        issued, errors = self.provisioner.sweep_mobile_credentials(
+        result = self.provisioner.sweep_mobile_credentials(
             should_continue=lambda: not self._stop.is_set()
         )
-        self.state.mark_sweep_ran(SWEEP_CREDENTIAL, now.date().isoformat())
+
+        if result.completed:
+            self.state.mark_sweep_ran(SWEEP_CREDENTIAL, now.date().isoformat())
         self.state.save()
-        if self._last_summary is not None:
-            self._last_summary.credentials_issued += issued
-        if issued:
-            self.bus.publish("sweep", f"Credential sweep: {issued} credential(s) issued.", count=issued)
+
+        self._roll_sweep_day(now)
+        self._sweeps_today["credentials"] += result.sent
+        if result.sent:
+            self.bus.publish("sweep", f"Credential sweep: {result.sent} credential(s) issued.",
+                             count=result.sent)
             self.history.record_action(
-                "sweep_credential", f"{issued} credential(s) issued",
+                "sweep_credential", f"{result.sent} credential(s) issued",
                 mode="dry_run" if self.dry_run else "live",
             )
-        if errors:
-            self.notifier.alert_cycle_failure(errors, "mobile credential sweep")
+        if result.errors:
+            self.notifier.alert_cycle_failure(result.errors, "mobile credential sweep")
         self._set_state(runtime.STATE_IDLE, "idle")
-        return issued
+        return result.sent
+
+    def _roll_sweep_day(self, now: datetime) -> None:
+        """Today's counters are today's — a service running for weeks must not accumulate."""
+        today = now.date().isoformat()
+        if self._sweeps_today["day"] != today:
+            self._sweeps_today = {"invitations": 0, "credentials": 0, "day": today}
 
     # ----------------------------------------------------------------- the loop
     def run_forever(self, stop_event: threading.Event | None = None) -> None:
@@ -849,6 +884,10 @@ class Engine:
                 "watching": True,
             },
             "next": self.next_events(),
+            "sweeps_today": {
+                "invitations_sent": self._sweeps_today["invitations"],
+                "credentials_issued": self._sweeps_today["credentials"],
+            },
             "counters": {**counts, **{key: stats.get(key) for key in (
                 "cycles_total", "users_created_total", "invitations_sent_total",
                 "credentials_issued_total", "users_deleted_total",

@@ -62,6 +62,15 @@ class ParseResult:
     def row_count(self) -> int:
         return len(self.records) + len(self.skipped)
 
+    def skipped_summary(self, limit: int = 6) -> str:
+        """``row 10 (no email address), row 11 (no last name)`` — for the cycle's one line."""
+        if not self.skipped:
+            return ""
+        shown = ", ".join(f"row {row.row_number} ({row.reason})" for row in self.skipped[:limit])
+        if len(self.skipped) > limit:
+            shown += f", and {len(self.skipped) - limit} more"
+        return shown
+
 
 @dataclass(frozen=True)
 class AlocityUser:
@@ -168,13 +177,26 @@ class CycleSummary:
         }
 
     def log_line(self) -> str:
-        return (
-            f"Cycle complete: {{'filename': {self.filename!r}, "
-            f"'new_users_created': {self.new_users_created}, "
-            f"'already_provisioned': {self.already_provisioned}, "
-            f"'removal_candidates': {self.removal_candidates}, "
-            f"'skipped_rows': {self.skipped_rows}}}"
-        )
+        """The one line that closes a cycle in the log.
+
+        Prose rather than a dictionary dump, and honest about the mode: a dry run reports
+        what it *would* have created, because nothing was.
+        """
+        verb = "would create" if self.mode == "dry_run" else "created"
+        parts = [
+            f"Cycle complete for {self.filename or '(no file)'}",
+            f"{verb} {self.new_users_created}",
+            f"{self.already_provisioned} already provisioned",
+        ]
+        if self.removal_candidates:
+            parts.append(f"{self.removal_candidates} removal candidate(s)")
+        if self.users_deleted:
+            parts.append(f"{self.users_deleted} deleted")
+        if self.skipped_rows:
+            parts.append(f"{self.skipped_rows} row(s) set aside")
+        if self.errors:
+            parts.append(f"{len(self.errors)} error(s)")
+        return " — ".join([parts[0], ", ".join(parts[1:])]) + f" ({self.duration_seconds:.1f}s)"
 
 
 @dataclass

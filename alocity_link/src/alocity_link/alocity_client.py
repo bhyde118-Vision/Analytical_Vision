@@ -253,7 +253,7 @@ class AlocityClient:
                 logger.warning("Stopped paging the user directory at page 10000.")
                 break
 
-        logger.info("Read %d users from Alocity across %d page(s).", len(users), page_number)
+        logger.info("Read %d Alocity user(s).", len(users))
         return users
 
     def create_user(self, body: dict[str, Any]) -> str:

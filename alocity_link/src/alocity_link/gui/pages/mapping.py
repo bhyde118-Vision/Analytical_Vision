@@ -58,6 +58,10 @@ class MappingPage(QWidget):
         self.context = context
         self._headers: list[str] = []
         self._samples: dict[str, list[str]] = {}
+        #: The bytes of the export we already read, so changing a mapping never fetches it
+        #: again — over FTP that would be a full download on every click.
+        self._raw: bytes | None = None
+        self._raw_filename: str = ""
         self._combos: dict[str, QComboBox] = {}
         self._dirty = False
 
@@ -295,7 +299,10 @@ class MappingPage(QWidget):
                     if value:
                         samples[header.lower()].append(value)
 
-            return {"file": newest.name, "headers": headers, "samples": samples, "count": len(files)}
+            return {
+                "file": newest.name, "headers": headers, "samples": samples,
+                "count": len(files), "raw": data,
+            }
 
         Task.submit(work, self._export_read, self._export_failed)
 
@@ -303,6 +310,8 @@ class MappingPage(QWidget):
         self.read_button.setEnabled(True)
         self._headers = result["headers"]
         self._samples = result["samples"]
+        self._raw = result.get("raw")
+        self._raw_filename = str(result.get("file") or "")
         self.banner.set_text(
             f"Read {result['file']} — {len(self._headers)} column(s). The values beside each "
             f"column come straight out of that file.",
@@ -352,7 +361,7 @@ class MappingPage(QWidget):
 
     def _refresh_preview(self) -> None:
         mapping = self.current_map()
-        if not self._headers or not mapping:
+        if not self._headers or not mapping or self._raw is None:
             return
 
         probe = json.loads(json.dumps(
@@ -361,15 +370,13 @@ class MappingPage(QWidget):
         set_value(probe, "vendor_source.column_map", mapping)
         config = probe
 
-        def work() -> dict[str, Any]:
-            from ...vendor_source import parse_export, source_from_config
+        raw = self._raw
+        filename = self._raw_filename
 
-            source = source_from_config(config)
-            pattern = str(get_value(config, "vendor_source.file_pattern", "*.csv"))
-            files = source.list_files(pattern)
-            if not files:
-                return {"records": [], "skipped": [], "error": "no file"}
-            parsed = parse_export(source.read_file(files[0].name), config, filename=files[0].name)
+        def work() -> dict[str, Any]:
+            from ...vendor_source import parse_export
+
+            parsed = parse_export(raw, config, filename=filename)
             return {
                 "records": [record.to_create_user_body() for record in parsed.records[:6]],
                 "usable": len(parsed.records),

@@ -142,8 +142,7 @@ class DashboardPage(QWidget):
         self.cycle_grid = KeyValueGrid()
         for key in (
             "File", "Finished", "Trigger", "Usable rows", "Set aside",
-            "Created", "Already provisioned", "Removal candidates",
-            "Invitations sent", "Credentials issued", "Duration", "Errors",
+            "Created", "Already provisioned", "Removal candidates", "Duration", "Errors",
         ):
             self.cycle_grid.add(key)
         layout.addWidget(self.cycle_grid)
@@ -285,8 +284,15 @@ class DashboardPage(QWidget):
 
         counters = status.get("counters") or {}
         self.card_tracked.set_value(counters.get("managed_total", 0))
-        self.card_selfie.set_value(counters.get("selfie_pending", 0))
-        self.card_credential.set_value(counters.get("credential_pending", 0))
+        sweeps = status.get("sweeps_today") or {}
+        self.card_selfie.set_value(
+            counters.get("selfie_pending", 0),
+            f"invitation not yet sent · {sweeps.get('invitations_sent', 0)} sent today",
+        )
+        self.card_credential.set_value(
+            counters.get("credential_pending", 0),
+            f"credential not yet issued · {sweeps.get('credentials_issued', 0)} issued today",
+        )
 
         last = status.get("last_cycle") or {}
         errors = last.get("errors") or []
@@ -302,8 +308,6 @@ class DashboardPage(QWidget):
         self.cycle_grid.set("Created", str(last.get("new_users_created", "—")))
         self.cycle_grid.set("Already provisioned", str(last.get("already_provisioned", "—")))
         self.cycle_grid.set("Removal candidates", str(last.get("removal_candidates", "—")))
-        self.cycle_grid.set("Invitations sent", str(last.get("invitations_sent", "—")))
-        self.cycle_grid.set("Credentials issued", str(last.get("credentials_issued", "—")))
         duration = last.get("duration_seconds")
         self.cycle_grid.set("Duration", f"{float(duration):.1f}s" if duration is not None else "—")
         self.cycle_grid.set("Errors", "\n".join(errors[:5]) if errors else "none")

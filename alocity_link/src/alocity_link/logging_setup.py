@@ -21,12 +21,26 @@ from .schema import get_value
 LOGGER_NAME = "alocity_link"
 LOG_FILENAME = "alocity_link.log"
 
-_LOG_FORMAT = "%(asctime)s %(levelname)-8s %(name)s: %(message)s"
+_LOG_FORMAT = "%(asctime)s %(levelname)-7s %(component)-14s %(message)s"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 _EMAIL_RE = re.compile(r"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+)")
 
 _configured = False
+
+
+class _ShortComponent(logging.Filter):
+    """Adds ``component``: the module name without the package prefix.
+
+    ``alocity_link.provisioning`` is 24 characters of the same thing on every line. The
+    part that varies is ``provisioning``, and a log someone actually reads should show
+    that and nothing else.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:  # noqa: D102
+        name = record.name
+        record.component = name[len(LOGGER_NAME) + 1:] if name.startswith(LOGGER_NAME + ".") else name
+        return True
 
 
 class _RedactEmails(logging.Filter):
@@ -92,6 +106,15 @@ def setup_logging(
     logger.setLevel(level)
     logger.propagate = False
 
+    # Filters go on the handlers, never on the logger. A filter attached to a Logger only
+    # sees records logged directly through it — records from child loggers such as
+    # alocity_link.provisioning propagate to this logger's *handlers* and skip its filters
+    # entirely. Attaching here is what makes both the short component name and the optional
+    # email redaction apply to every line rather than a handful.
+    filters: list[logging.Filter] = [_ShortComponent()]
+    if redact:
+        filters.append(_RedactEmails())
+
     formatter = logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT)
 
     target = log_path(config)
@@ -104,16 +127,17 @@ def setup_logging(
     )
     file_handler.setFormatter(formatter)
     file_handler.setLevel(level)
+    for log_filter in filters:
+        file_handler.addFilter(log_filter)
     logger.addHandler(file_handler)
 
     if console and sys.stderr is not None:
         console_handler = logging.StreamHandler(stream=sys.stderr)
         console_handler.setFormatter(formatter)
         console_handler.setLevel(level)
+        for log_filter in filters:
+            console_handler.addFilter(log_filter)
         logger.addHandler(console_handler)
-
-    if redact:
-        logger.addFilter(_RedactEmails())
 
     _configured = True
     return logger
@@ -135,15 +159,6 @@ def reset() -> None:
         except Exception:  # pragma: no cover - best effort
             pass
     _configured = False
-
-
-def add_handler(handler: logging.Handler) -> None:
-    """Attach an extra handler — used by the desktop application's live log view."""
-    logging.getLogger(LOGGER_NAME).addHandler(handler)
-
-
-def remove_handler(handler: logging.Handler) -> None:
-    logging.getLogger(LOGGER_NAME).removeHandler(handler)
 
 
 def rotated_log_files(config: dict[str, Any] | None = None) -> list[Path]:

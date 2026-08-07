@@ -165,8 +165,13 @@ class LogsPage(QWidget):
         needle = self.search.text().strip().lower()
 
         def keep(line: str) -> bool:
-            if level != "ALL" and f" {level} " not in line and f" {level}   " not in line:
-                if level not in line:
+            # Every line is "<date> <time> <LEVEL> <component> <message>", so the level is
+            # the third whitespace-separated field. Matching it there rather than anywhere
+            # in the line stops a message that merely mentions "ERROR" from being filtered
+            # in as one.
+            if level != "ALL":
+                parts = line.split(maxsplit=3)
+                if len(parts) < 3 or parts[2] != level:
                     return False
             return not needle or needle in line.lower()
 

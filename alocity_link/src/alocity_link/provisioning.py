@@ -10,6 +10,7 @@ window — which is what keeps invitations from arriving in the middle of the ni
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
 
@@ -25,6 +26,31 @@ logger = get_logger("provisioning")
 DRY = "[DRY RUN] "
 
 EventSink = Callable[[str, str, dict[str, Any]], None]
+
+
+@dataclass
+class SweepResult:
+    """What one daily sweep did, and whether it got to the end.
+
+    ``completed`` matters more than it looks: a sweep that was cut short by a service stop
+    must not be recorded as having run today, or everyone it did not reach waits until
+    tomorrow for an invitation that was already due.
+    """
+
+    sent: int = 0
+    errors: list[str] = field(default_factory=list)
+    completed: bool = True
+
+
+def _log_progress(noun: str, done: int, total: int, every: int = 100) -> None:
+    """A heartbeat during a long run.
+
+    A 4,500-resident backfill takes roughly ninety minutes at the default rate limit.
+    Without this, the log is either silent for an hour or a wall of names with no sense
+    of how far through it is.
+    """
+    if total >= every * 2 and done % every == 0:
+        logger.info("%s: %d of %d (%.0f%%)", noun, done, total, 100.0 * done / total)
 
 
 class Provisioner:
@@ -45,6 +71,8 @@ class Provisioner:
         self.dry_run = dry_run
         self._emit = emit
         self._group_id: str | None = None
+        #: False when the last provisioning run was cut short by a stop request.
+        self.last_run_completed = True
 
     # ------------------------------------------------------------------ helpers
     def emit(self, kind: str, message: str, **fields: Any) -> None:
@@ -106,6 +134,7 @@ class Provisioner:
         Each resident is handled independently: one failure is logged and the cycle
         carries on with the next.
         """
+        self.last_run_completed = True
         if not records:
             return 0, []
 
@@ -126,11 +155,16 @@ class Provisioner:
         created = 0
         errors: list[str] = []
 
-        for record in selected:
+        for index, record in enumerate(selected, start=1):
             if should_continue and not should_continue():
-                logger.info("Stop requested; %d resident(s) not processed this cycle.", len(selected) - created)
+                self.last_run_completed = False
+                logger.warning(
+                    "Stop requested after %d of %d resident(s); the rest are picked up next "
+                    "cycle.", created, len(selected),
+                )
                 break
 
+            _log_progress("Residents", index, len(selected))
             try:
                 created += self._create_one(record, group_id, locale, member_field)
             except ApiError as exc:
@@ -156,7 +190,7 @@ class Provisioner:
 
         if self.dry_run:
             logger.info(
-                "%sWould CREATE user %s <%s> phone=%s, then associate with group %s",
+                "%sWould create %s <%s> — phone %s, group %s",
                 DRY, record.display_name, record.email, record.phone, group_id or "(unresolved)",
             )
             self.emit(
@@ -167,7 +201,6 @@ class Provisioner:
             return 1
 
         user_id = self.client.create_user(body)
-        logger.info("Created Alocity user %s <%s> id=%s", record.display_name, record.email, user_id)
 
         if self.state.is_known_bad(user_id):
             reason = self.state.known_bad_user_ids().get(user_id, {}).get("reason", "")
@@ -185,7 +218,11 @@ class Provisioner:
 
         if group_id:
             self.client.associate_users_with_group(group_id, [user_id])
-            logger.info("Associated %s with group %s.", record.email, group_id)
+
+        logger.info(
+            "Created %s <%s> — id %s, group %s",
+            record.display_name, record.email, user_id, group_id or "(none)",
+        )
 
         entry = self.state.record_provisioned(
             record.email, user_id, member_number=record.member_number
@@ -205,20 +242,31 @@ class Provisioner:
     # ---------------------------------------------------------------- enrollment
     def sweep_selfie_invitations(
         self, *, should_continue: Callable[[], bool] | None = None
-    ) -> tuple[int, list[str]]:
+    ) -> SweepResult:
         """Send the selfie invitation to everyone still flagged as pending."""
         pending = self.state.pending_selfie()
         if not pending:
-            logger.info("Selfie sweep: nobody is pending.")
-            return 0, []
+            logger.debug("Selfie sweep: nobody is pending.")
+            return SweepResult()
 
-        logger.info("Selfie sweep: %d resident(s) pending.", len(pending))
+        logger.info(
+            "Selfie sweep: %d resident(s) pending, invitations valid %d day(s).",
+            len(pending),
+            int(get_value(self.config, "enrollment_timing.selfie_invitation_valid_days", 7) or 7),
+        )
         sent = 0
         errors: list[str] = []
+        completed = True
 
-        for user in pending:
+        for index, user in enumerate(pending, start=1):
             if should_continue and not should_continue():
+                completed = False
+                logger.warning(
+                    "Selfie sweep stopped after %d of %d; the rest stay pending and are "
+                    "picked up on the next sweep.", sent, len(pending),
+                )
                 break
+            _log_progress("Invitations", index, len(pending))
             try:
                 if self._send_selfie(user):
                     sent += 1
@@ -236,7 +284,7 @@ class Provisioner:
                 errors.append(f"{user.email}: {exc}")
                 logger.exception("Unexpected failure sending the selfie invitation to %s", user.email)
 
-        return sent, errors
+        return SweepResult(sent=sent, errors=errors, completed=completed)
 
     def _send_selfie(self, user: ManagedUser) -> bool:
         valid_days = int(get_value(self.config, "enrollment_timing.selfie_invitation_valid_days", 7) or 7)
@@ -247,7 +295,7 @@ class Provisioner:
             channels = " and ".join(
                 channel for channel, on in (("email", by_email), ("text", by_text)) if on
             )
-            logger.info("%sWould send selfie invitation to %s by %s.", DRY, user.email, channels or "no channel")
+            logger.info("%sWould invite %s by %s", DRY, user.email, channels or "no channel")
             self.emit("would_invite", f"Would invite {user.email}", email=user.email)
             return True
 
@@ -260,26 +308,33 @@ class Provisioner:
         self.state.update_managed(user)
         self.state.bump("invitations_sent_total")
         self.state.save()
-        logger.info("Selfie invitation sent to %s (valid %d days).", user.email, valid_days)
+        logger.info("Invitation sent to %s", user.email)
         self.emit("invited", f"Invitation sent to {user.email}", email=user.email, user_id=user.user_id)
         return True
 
     def sweep_mobile_credentials(
         self, *, should_continue: Callable[[], bool] | None = None
-    ) -> tuple[int, list[str]]:
+    ) -> SweepResult:
         """Issue the mobile credential to everyone still flagged as pending."""
         pending = self.state.pending_credential()
         if not pending:
-            logger.info("Mobile credential sweep: nobody is pending.")
-            return 0, []
+            logger.debug("Credential sweep: nobody is pending.")
+            return SweepResult()
 
-        logger.info("Mobile credential sweep: %d resident(s) pending.", len(pending))
+        logger.info("Credential sweep: %d resident(s) pending.", len(pending))
         issued = 0
         errors: list[str] = []
+        completed = True
 
-        for user in pending:
+        for index, user in enumerate(pending, start=1):
             if should_continue and not should_continue():
+                completed = False
+                logger.warning(
+                    "Credential sweep stopped after %d of %d; the rest stay pending and are "
+                    "picked up on the next sweep.", issued, len(pending),
+                )
                 break
+            _log_progress("Credentials", index, len(pending))
             try:
                 if self._issue_credential(user):
                     issued += 1
@@ -317,11 +372,11 @@ class Provisioner:
                 errors.append(f"{user.email}: {exc}")
                 logger.exception("Unexpected failure issuing a mobile credential to %s", user.email)
 
-        return issued, errors
+        return SweepResult(sent=issued, errors=errors, completed=completed)
 
     def _issue_credential(self, user: ManagedUser) -> bool:
         if self.dry_run:
-            logger.info("%sWould issue mobile credential to %s.", DRY, user.email)
+            logger.info("%sWould issue a credential to %s", DRY, user.email)
             self.emit("would_credential", f"Would issue a credential to {user.email}", email=user.email)
             return True
 
@@ -332,7 +387,7 @@ class Provisioner:
         self.state.update_managed(user)
         self.state.bump("credentials_issued_total")
         self.state.save()
-        logger.info("Mobile credential issued to %s.", user.email)
+        logger.info("Credential issued to %s", user.email)
         self.emit("credentialed", f"Credential issued to {user.email}", email=user.email, user_id=user.user_id)
         return True
 

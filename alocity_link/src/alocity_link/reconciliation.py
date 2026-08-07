@@ -76,7 +76,7 @@ def reconcile(
         vendor_total=len(vendor_by_email),
         alocity_total=len(alocity_by_email),
     )
-    logger.info("Reconciliation: %s", result.summary_line())
+    logger.debug("Reconciliation: %s", result.summary_line())
     return result
 
 

@@ -529,14 +529,6 @@ def parse_export(
             )
         )
 
-    if skipped:
-        preview = ", ".join(f"row {row.row_number} ({row.reason})" for row in skipped[:10])
-        logger.warning(
-            "%d row(s) set aside from %s: %s%s",
-            len(skipped), filename or "the export", preview,
-            " …" if len(skipped) > 10 else "",
-        )
-
     return ParseResult(filename=filename, records=records, skipped=skipped, headers=headers)
 
 

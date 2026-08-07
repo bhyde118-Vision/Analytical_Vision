@@ -112,22 +112,43 @@ own disk usage. Tail it live on the **Logs** tab, filtered by level and searchab
 In dry-run, intended actions are written with a `[DRY RUN]` prefix, which makes a dry-run
 log a precise preview of what a live run would do.
 
-A normal cycle looks like this:
+A normal cycle looks like this — one line per fact, one line per resident:
 
 ```
-2026-08-06 08:09:58 WARNING  alocity_link.scheduler: Running in DRY-RUN mode (config.json
-                             execution_mode.mode) — no real Alocity writes will occur.
-2026-08-06 08:09:59 INFO     alocity_link.alocity_client: Authenticated with Alocity (JWT acquired).
-2026-08-06 08:10:01 INFO     alocity_link.scheduler: Processing vendor file: WI_EXPORT_20260806.csv
-2026-08-06 08:10:04 INFO     alocity_link.reconciliation: Reconciliation: 3 new, 4488 already
-                             provisioned, 0 removal candidates
-2026-08-06 08:10:04 INFO     alocity_link.provisioning: [DRY RUN] Would CREATE user Jane Doe
-                             <jane.doe@example.com> phone=+19545550143, then associate with group 765
-2026-08-06 08:15:00 INFO     alocity_link.scheduler: Cycle complete: {'filename':
-                             'WI_EXPORT_20260806.csv', 'new_users_created': 3,
-                             'already_provisioned': 4488, 'removal_candidates': 0,
-                             'skipped_rows': 1}
+2026-08-07 02:00:04 INFO    scheduler      Alocity Link 1.0.0 starting for Williams Island
+                                           — service, ftp, timezone America/New_York.
+2026-08-07 02:00:04 WARNING scheduler      DRY RUN — reads are real, every write is
+                                           withheld. Nothing reaches a resident.
+2026-08-07 02:00:05 INFO    alocity_client Authenticated with Alocity (JWT acquired).
+2026-08-07 02:00:06 INFO    scheduler      Processing vendor file: WI_EXPORT_20260806.csv
+2026-08-07 02:00:06 WARNING scheduler      Parsed WI_EXPORT_20260806.csv: 4491 usable,
+                                           1 set aside — row 812 (no email address)
+2026-08-07 02:00:09 INFO    alocity_client Read 4488 Alocity user(s).
+2026-08-07 02:00:09 INFO    scheduler      Reconciliation: 3 new, 4488 already provisioned,
+                                           0 removal candidates, 1 skipped rows
+2026-08-07 02:00:10 INFO    provisioning   Created Jane Doe <jane.doe@example.com>
+                                           — id 8f14e45f-ceea-467a-9f1b-2c3d4e5f6a7b, group 765
+2026-08-07 02:00:11 INFO    scheduler      Cycle complete for WI_EXPORT_20260806.csv
+                                           — created 3, 4488 already provisioned,
+                                           1 row(s) set aside (7.2s)
+2026-08-07 08:10:00 INFO    provisioning   Selfie sweep: 3 resident(s) pending,
+                                           invitations valid 7 day(s).
+2026-08-07 08:10:01 INFO    provisioning   Invitation sent to jane.doe@example.com
 ```
+
+(Wrapped here for the page; each entry is one line in the file.)
+
+Three things about it are deliberate:
+
+- **One line per resident, not two.** Creating a user and putting them in the access group
+  is one act. A 4,500-resident backfill logs 4,500 lines, not 9,000.
+- **A dry run says "would create".** Nothing was created, and the log should not imply
+  otherwise.
+- **An idle service is silent.** A poll that finds no new file writes nothing at all, so
+  anything in the log is something that happened.
+
+During a long backfill a progress line appears every hundred residents, so an hour-long
+run is neither silent nor a wall of names with no sense of how far through it is.
 
 `skipped_rows: 1` is worth noting: one row had no email address or no name and was set
 aside, with its line number recorded earlier in the log. The other rows processed normally.
