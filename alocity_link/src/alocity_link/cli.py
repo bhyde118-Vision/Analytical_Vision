@@ -69,6 +69,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Self-test the whole pipeline against a built-in mock. Touches nothing real.",
     )
 
+    livecheck = subparsers.add_parser(
+        "livecheck",
+        help="Prove every endpoint against the REAL Alocity account. Creates and deletes one user.",
+    )
+    livecheck.add_argument(
+        "--email", required=True,
+        help="Your own address. The test user is created at <you>+alocity-link-livecheck-<stamp>@…",
+    )
+    livecheck.add_argument(
+        "--phone", default="",
+        help="An E.164 number for the test user, e.g. +19545550100. Optional.",
+    )
+    livecheck.add_argument("--group-id", default=None, help="Override the configured access group.")
+    livecheck.add_argument("--group-name", default=None, help="Resolve the access group by name.")
+    livecheck.add_argument(
+        "--read-only", action="store_true",
+        help="Stop after authentication, the directory and the groups. Writes nothing.",
+    )
+    livecheck.add_argument(
+        "--yes", action="store_true",
+        help="Skip the confirmation prompt. For scripted runs.",
+    )
+
     qr_parser = subparsers.add_parser("qr", help="Generate member-number QR credentials.")
     qr_parser.add_argument("numbers", nargs="*", help="Member numbers. Omit to read the waiting export.")
     qr_parser.add_argument("--out", help="Output folder.")
@@ -130,6 +153,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if command == "check":
             return _command_check(config, offline=args.offline)
+        if command == "livecheck":
+            return _command_livecheck(config, args)
         if command == "preview":
             return _command_preview(config, limit=args.limit)
         if command == "api":
@@ -155,6 +180,79 @@ def main(argv: Sequence[str] | None = None) -> int:
 # --------------------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------------------
+
+def _command_livecheck(config: dict[str, Any], args: argparse.Namespace) -> int:
+    """Prove every endpoint against the real account, and clean up after itself."""
+    from . import connectivity, livecheck
+    from .errors import TokenHeldElsewhere
+
+    # Same rule as everywhere else: taking a token while the service holds one would break
+    # whatever it is doing.
+    try:
+        connectivity.interactive_client(config)
+    except TokenHeldElsewhere as exc:
+        print(_colour(f"\n  {exc}\n", YELLOW), file=sys.stderr)
+        return 1
+
+    writes = not args.read_only
+    print(f"\n{APP_NAME} {__version__} — live check against the real Alocity account\n")
+    print(f"  Base URL   {get_value(config, 'alocity_api.base_url', '?')}")
+    print(f"  Customer   {get_value(config, 'customer', '?')}")
+    print()
+
+    if writes:
+        print(_colour("  This writes to the live account.", YELLOW))
+        print("  It creates one clearly-marked test user, puts them in the access group,")
+        print("  sends them a selfie invitation, issues a mobile credential, then deletes")
+        print(f"  them again. The invitation really arrives at {args.email}.")
+        print()
+        if not args.yes:
+            reply = input("  Type 'yes' to continue: ").strip().lower()
+            if reply != "yes":
+                print("\n  Cancelled. Nothing was sent.\n")
+                return 1
+            print()
+    else:
+        print("  Read-only: authentication, the directory and the groups. Nothing is written.\n")
+
+    def show(step: "livecheck.Step") -> None:
+        mark = _colour("OK  ", GREEN) if step.ok else _colour("FAIL", RED)
+        print(f"  {mark}  {step.name:<46} {step.detail} ({step.elapsed_ms:.0f}ms)")
+
+    result = livecheck.run(
+        config,
+        email=args.email,
+        phone=args.phone,
+        group_id=args.group_id,
+        group_name=args.group_name,
+        skip_writes=args.read_only,
+        emit=show,
+    )
+
+    print()
+    passed = sum(1 for step in result.steps if step.ok)
+    summary = f"  {passed}/{len(result.steps)} steps passed — {result.requests_used} request(s) on {result.tokens_used} token(s)"
+    print(_colour(summary, GREEN if result.ok else RED))
+
+    if result.created_user_id and not result.cleaned_up:
+        print()
+        print(_colour(
+            f"  A test user was created and NOT deleted: {result.created_user_id}\n"
+            f"  Remove it from the Alocity portal, or with:\n"
+            f"    AlocityLink.exe api   →  Delete user  →  {result.created_user_id}",
+            YELLOW,
+        ))
+
+    print()
+    if result.ok:
+        print("  Every endpoint this product uses works on this account.\n")
+        return 0
+
+    for step in result.failures:
+        print(_colour(f"  {step.name}: {step.detail}", RED))
+    print()
+    return 1
+
 
 def _command_run(config: dict[str, Any], args: argparse.Namespace) -> int:
     from .scheduler import Engine

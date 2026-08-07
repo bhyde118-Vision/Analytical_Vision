@@ -31,44 +31,33 @@ from ..logging_setup import get_logger, setup_logging
 from ..schema import default_config, get_value
 from ..status_server import start_if_enabled
 from .context import AppContext
-from .pages.about import AboutPage
-from .pages.api_console import ApiConsolePage
-from .pages.dashboard import DashboardPage
-from .pages.feed import FeedPage
 from .pages.live import LivePage
-from .pages.logs import LogsPage
-from .pages.mapping import MappingPage
 from .pages.residents import ResidentsPage
-from .pages.service import ServicePage
-from .pages.settings import SettingsPage
-from .pages.tools import ToolsPage
+from .pages import settings_hub
+from .pages.settings_hub import SettingsHubPage
 from .theme import app_icon, base_font, logo_pixmap, stylesheet
 from .widgets import Banner, StatusLight
 
 logger = get_logger("gui.main")
 
-#: ``(group, title, page class)`` — the group headings are what keep eleven screens
-#: navigable: what is it doing, how is it set up, and what do I look at when it is wrong.
+#: ``(group, title, page class)``. Three screens, because two of them are where the work
+#: actually happens and the third is everywhere else. The product had eleven sidebar
+#: entries; nine of them were places you went once, and having them at the top level made
+#: the two that matter daily harder to find. They are all still here, as tabs inside
+#: Settings — see ``pages/settings_hub.py``.
 PAGES = (
-    ("Operate", "Dashboard", DashboardPage),
     ("Operate", "Live transfer", LivePage),
-    ("Operate", "Service", ServicePage),
     ("Operate", "Residents", ResidentsPage),
-    ("Set up", "Vendor feed", FeedPage),
-    ("Set up", "Column mapping", MappingPage),
-    ("Set up", "Settings", SettingsPage),
-    ("Diagnose", "Logs", LogsPage),
-    ("Diagnose", "API console", ApiConsolePage),
-    ("Diagnose", "Tools", ToolsPage),
-    ("Diagnose", "About", AboutPage),
+    ("Set up", "Settings", SettingsHubPage),
 )
 
 
-#: Which screen each connection light opens — a red light you cannot act on is decoration.
-LIGHT_PAGE = {
-    connectivity.VENDOR: "Vendor feed",
-    connectivity.ALOCITY: "API console",
-    connectivity.SERVICE: "Service",
+#: Which tab of Settings each connection light opens — a red light you cannot act on is
+#: decoration. All three now land on the same screen and pick the right tab.
+LIGHT_TAB = {
+    connectivity.VENDOR: settings_hub.TAB_FEED,
+    connectivity.ALOCITY: settings_hub.TAB_DIAGNOSTICS,
+    connectivity.SERVICE: settings_hub.TAB_BACKGROUND,
 }
 
 
@@ -232,7 +221,7 @@ class MainWindow(QMainWindow):
             connectivity.SERVICE: StatusLight("Windows Service", theme),
         }
         for name, light in self.lights.items():
-            light.clicked.connect(lambda _checked=False, target=name: self._select_page(page_index(LIGHT_PAGE[target])))
+            light.clicked.connect(lambda _checked=False, target=name: self._open_light_target(target))
             layout.addWidget(light)
 
         self.button_check = QPushButton("Check now")
@@ -313,6 +302,14 @@ class MainWindow(QMainWindow):
         button = self.nav_group.button(index)
         if button is not None:
             button.setChecked(True)
+
+    def _open_light_target(self, light: str) -> None:
+        """Clicking a connection light opens the tab that can do something about it."""
+        self._select_page(page_index("Settings"))
+        hub = self._pages[page_index("Settings")]
+        show_tab = getattr(hub, "show_tab", None)
+        if callable(show_tab):
+            show_tab(LIGHT_TAB.get(light, settings_hub.TAB_ALL))
 
     def _refresh_chrome(self) -> None:
         live = self.context.live
