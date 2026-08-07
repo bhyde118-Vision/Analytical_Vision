@@ -69,7 +69,11 @@ optionally registers the Windows Service.
 ### By hand
 
 1. **Copy the folder** to the machine — for example `C:\AlocityLink\`.
-2. **Open `AlocityLink.exe`** and work through **Settings**, or edit `config.json` directly.
+2. **Open `AlocityLink.exe`.** On a first run the **setup wizard** opens by itself and walks
+   through everything below, testing each connection as it goes and proposing the column
+   mapping from the real export's headers. It always finishes in dry-run mode.
+
+   To do it by hand instead, work through **Settings**, or edit `config.json` directly.
    The settings that always need attention:
    - `alocity_api.access_key` — from the Alocity portal, Settings → Integration
    - `group_assignment.default_group_id` — the access group new residents join

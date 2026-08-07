@@ -361,6 +361,50 @@ def normalize_phone(raw: str | None, default_country_code: str = "1") -> str | N
     return f"+{country}{digits}"
 
 
+#: How a header is recognised, most specific first. Order matters: "alt phone" must not
+#: win the phone slot, and "email" must not be claimed by a generic "name" rule.
+_HEADER_HINTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("email", ("email", "e-mail", "mail addr", "emailaddress"), ()),
+    ("first_name", ("given name", "first name", "firstname", "given", "forename"), ()),
+    ("last_name", ("surname", "last name", "lastname", "family name"), ()),
+    ("member_number", ("member#", "member no", "member number", "membernumber", "member id"), ()),
+    ("phone", ("phone", "mobile", "cell", "telephone", "tel"), ("alt", "alternate", "secondary",
+                                                                "work", "office", "fax", "2")),
+)
+
+
+def suggest_column_map(headers: Iterable[str]) -> dict[str, str]:
+    """Guess a column map from an export's real headers.
+
+    Getting the mapping wrong is the single most common reason a cycle silently creates
+    nobody, and the headers a vendor actually sends are rarely the ones in the sample. This
+    reads the file and proposes the mapping, so the setup is a confirmation rather than a
+    guess.
+    """
+    remaining = [str(header).strip() for header in headers if str(header).strip()]
+    mapping: dict[str, str] = {}
+
+    for internal, wanted, avoid in _HEADER_HINTS:
+        best: str | None = None
+        best_score = 0
+        for header in remaining:
+            lowered = header.lower()
+            if any(token in lowered for token in avoid):
+                continue
+            for rank, token in enumerate(wanted):
+                if token in lowered:
+                    # An exact header beats a substring, and an earlier hint beats a later one.
+                    score = 100 - rank + (50 if lowered == token else 0)
+                    if score > best_score:
+                        best, best_score = header, score
+                    break
+        if best is not None:
+            mapping[best] = internal
+            remaining.remove(best)
+
+    return mapping
+
+
 def normalize_member_number(raw: str | None, *, pad_to: int = 6, pattern: str = r"^\d{6}[A-Z]?$") -> str | None:
     """Six digits, zero-padded, with an optional single uppercase suffix for a dependent."""
     text = str(raw or "").strip().upper()
@@ -538,6 +582,11 @@ def _build_header_lookup(
         )
 
     return lookup
+
+
+def detect_delimiter(text: str, setting: str = "auto") -> str:
+    """The delimiter an export uses — honouring the configured override when there is one."""
+    return _resolve_delimiter(text, setting)
 
 
 def _resolve_delimiter(text: str, setting: str) -> str:

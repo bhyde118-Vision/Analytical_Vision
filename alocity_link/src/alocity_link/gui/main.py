@@ -191,6 +191,10 @@ class MainWindow(QMainWindow):
         titles.addWidget(self.page_subtitle)
         layout.addLayout(titles, 1)
 
+        self.button_setup = QPushButton("Setup wizard")
+        self.button_setup.clicked.connect(self.open_setup_wizard)
+        layout.addWidget(self.button_setup, 0, Qt.AlignRight)
+
         self.mode_pill = QLabel("DRY RUN")
         self.mode_pill.setObjectName("PillDryRun")
         layout.addWidget(self.mode_pill, 0, Qt.AlignRight)
@@ -280,6 +284,14 @@ class MainWindow(QMainWindow):
                 f"Next selfie sweep in {countdown}"
             )
         self.button_engine.setText("Stop engine" if self.context.controller.running else "Start engine")
+
+    def open_setup_wizard(self) -> None:
+        """The guided first-run setup — also reachable at any time from the header."""
+        from .pages.setup_wizard import SetupWizard
+
+        wizard = SetupWizard(self.context, self)
+        if wizard.exec() == wizard.DialogCode.Accepted:
+            self._select_page(0)
 
     def _toggle_engine(self) -> None:
         if self.context.controller.running:
@@ -405,12 +417,18 @@ def launch(argv: list[str] | None = None) -> int:
     else:
         window.show()
 
-    issues = [issue for issue in context.issues() if issue.is_error]
-    if issues:
-        QTimer.singleShot(400, lambda: context.toast(
-            f"{len(issues)} setting(s) need attention before the engine can run — see Settings.",
-            "danger",
-        ))
+    from .pages.setup_wizard import should_offer_setup
+
+    if should_offer_setup(config):
+        # A first run: nothing is configured yet, so start where the answers are.
+        QTimer.singleShot(300, window.open_setup_wizard)
+    else:
+        issues = [issue for issue in context.issues() if issue.is_error]
+        if issues:
+            QTimer.singleShot(400, lambda: context.toast(
+                f"{len(issues)} setting(s) need attention before the engine can run — see Settings.",
+                "danger",
+            ))
 
     return application.exec()
 

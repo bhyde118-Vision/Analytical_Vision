@@ -28,7 +28,16 @@ was verified end to end against the live Alocity API.
 Deploying is copying a folder. Nothing is installed system-wide on the customer's machine;
 there is no build step and no dependency resolution there.
 
+![Dashboard](docs/screenshots/01-dashboard.png)
+
 ## The desktop application
+
+**Setup wizard** — opens by itself on a first run, and is reachable from the header at any
+time. Six steps in the order the answers actually arrive, testing every connection from the
+step that configures it. It reads the real export's headers and **proposes the column
+mapping**, then tells you how many usable residents that mapping finds — getting that
+mapping wrong is the most common reason a cycle silently creates nobody. It always finishes
+in dry-run mode; it cannot put an installation live.
 
 **Dashboard** — engine state, mode, residents tracked, what is still pending, and a live
 countdown to every scheduled moment: the next file poll, the selfie sweep, the credential
@@ -62,6 +71,15 @@ a support ticket is one click away.
 
 **Tools** — member-number QR credentials (single, batch, printable contact sheet, CSV
 manifest) and housekeeping: state inspection, backups, history pruning and exports.
+
+| | |
+| --- | --- |
+| ![Service](docs/screenshots/02-service.png) | ![Settings](docs/screenshots/09-settings-vendor-feed.png) |
+| **Service** — install, control, heartbeat, and when each process actually ran | **Settings** — every key, explained, validated as you type |
+| ![Setup wizard](docs/screenshots/11-setup-wizard-feed.png) | ![Residents](docs/screenshots/03-residents.png) |
+| **Setup wizard** — tests the feed and proposes the column mapping | **Residents** — who is provisioned, and what is still pending |
+
+More in [docs/screenshots](docs/screenshots).
 
 ## Beyond the proof of concept
 
