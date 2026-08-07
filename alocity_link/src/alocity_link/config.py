@@ -279,6 +279,7 @@ def _validate_schedule(config: dict[str, Any], add) -> None:
         "enrollment_timing.quiet_hours_start",
         "enrollment_timing.quiet_hours_end",
         "notifications.daily_digest_time",
+        "vendor_source.expected_daily_by",
     ):
         value = get_value(config, path, None)
         if value in (None, ""):

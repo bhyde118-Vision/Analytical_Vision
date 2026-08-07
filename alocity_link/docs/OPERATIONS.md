@@ -28,6 +28,20 @@ feed, and is recorded in the run history:
 The one thing that does *not* follow the file is a mode forced on the command line:
 `--dry-run` stays a dry run for the life of that process, whatever the file later says.
 
+## The daily file
+
+Set **Vendor feed → Today's file should be here by** to the time the vendor's daily drop is
+expected. If nothing has been processed by then, the service raises an anomaly, says so in
+the activity feed and the log, and — with alerting on — sends one message. Once a day, not
+once a poll.
+
+This matters because the failure mode of a daily feed is *silence*: nothing errors, the
+service looks perfectly healthy, and residents simply stop being created. Without an
+expected time there is nothing to notice.
+
+The Vendor feed screen answers the same question at a glance: **Today's file — arrived** or
+**not yet**, with the expected time beside it and the word *overdue* once it has passed.
+
 ## The daily rhythm
 
 | When | What happens |

@@ -51,6 +51,7 @@ from ...schema import (
     INTERNAL_FIELDS,
     MULTILINE,
     OPTIONAL_INTERNAL_FIELDS,
+    OPTIONAL_TIME,
     PASSWORD,
     SECTIONS,
     STRING_LIST,
@@ -143,6 +144,47 @@ class ColumnMapEditor(QWidget):
             if header and combo is not None:
                 mapping[header] = combo.currentText()
         return mapping
+
+
+class OptionalTimeEditor(QWidget):
+    """A time that may also be "not set".
+
+    A plain time picker cannot express "no fixed delivery time" — it would report 00:00 and
+    quietly turn on a midnight deadline nobody asked for.
+    """
+
+    def __init__(self, on_change, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Transparent")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+
+        self.enabled = QCheckBox("Expect one daily")
+        self.time = QTimeEdit()
+        self.time.setDisplayFormat("HH:mm")
+        self.time.setEnabled(False)
+
+        self.enabled.toggled.connect(self.time.setEnabled)
+        self.enabled.toggled.connect(lambda _checked: on_change())
+        self.time.timeChanged.connect(lambda _time: on_change())
+
+        layout.addWidget(self.enabled)
+        layout.addWidget(self.time)
+        layout.addStretch(1)
+
+    def set_value(self, value: Any) -> None:
+        text = str(value or "").strip()
+        self.enabled.setChecked(bool(text))
+        self.time.setEnabled(bool(text))
+        hour, _, minute = (text or "00:00").partition(":")
+        try:
+            self.time.setTime(QTime(int(hour or 0), int(minute or 0)))
+        except ValueError:
+            self.time.setTime(QTime(0, 0))
+
+    def value(self) -> str:
+        return self.time.time().toString("HH:mm") if self.enabled.isChecked() else ""
 
 
 class FieldEditor(QWidget):
@@ -247,6 +289,9 @@ class FieldEditor(QWidget):
             widget.timeChanged.connect(lambda _time: self.changed.emit())
             return widget
 
+        if field.kind == OPTIONAL_TIME:
+            return OptionalTimeEditor(self.changed.emit)
+
         if field.kind == COLUMN_MAP:
             widget = ColumnMapEditor()
             widget.changed.connect(self.changed.emit)
@@ -283,7 +328,9 @@ class FieldEditor(QWidget):
         editor = self.editor
         editor.blockSignals(True)
         try:
-            if isinstance(editor, QCheckBox):
+            if isinstance(editor, OptionalTimeEditor):
+                editor.set_value(value)
+            elif isinstance(editor, QCheckBox):
                 editor.setChecked(bool(value))
             elif isinstance(editor, QSpinBox):
                 editor.setValue(int(value or 0))
@@ -311,6 +358,8 @@ class FieldEditor(QWidget):
 
     def value(self) -> Any:
         editor = self.editor
+        if isinstance(editor, OptionalTimeEditor):
+            return editor.value()
         if isinstance(editor, QCheckBox):
             return editor.isChecked()
         if isinstance(editor, QSpinBox):

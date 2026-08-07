@@ -22,6 +22,7 @@
       "private_key_path": ""
     },
     "file_pattern": "*.csv",
+    "expected_daily_by": "",
     "poll_interval_seconds": 60,
     "encoding": "utf-8-sig",
     "delimiter": "auto",

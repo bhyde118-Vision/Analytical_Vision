@@ -111,6 +111,9 @@ Everything the specification described is here, plus:
   validate is refused and the service keeps running on what it had.
 - **Alerting** — webhook (Teams and Slack understood natively) or SMTP, on cycle failure,
   authentication failure, and a feed that has gone quiet. Plus an optional daily digest.
+- **A daily-delivery watch.** Tell it the time the vendor's daily file is due; if nothing has
+  arrived by then it says so, once, that morning. The failure mode of a daily feed is
+  silence — nothing errors, and residents just stop being created.
 - **A status endpoint** on localhost with `/health`, `/status` and Prometheus `/metrics`.
 - **Run history** in SQLite: every cycle and every per-resident action, behind the dashboard
   chart, the timeline and the CSV exports.

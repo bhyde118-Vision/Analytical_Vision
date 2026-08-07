@@ -26,6 +26,7 @@ INTEGER = "integer"
 BOOLEAN = "boolean"
 CHOICE = "choice"
 TIME = "time"
+OPTIONAL_TIME = "optional_time"
 FOLDER = "folder"
 TIMEZONE = "timezone"
 COLUMN_MAP = "column_map"
@@ -292,6 +293,17 @@ SECTIONS: tuple[Section, ...] = (
                 kind=TEXT,
                 default="*.csv",
                 help="Which filenames count as an export, in either mode. Glob syntax.",
+            ),
+            Field(
+                path="vendor_source.expected_daily_by",
+                label="Today's file should be here by",
+                kind=OPTIONAL_TIME,
+                default="",
+                help=(
+                    "For a feed that delivers once a day. If nothing has arrived by this time, "
+                    "the cycle raises an anomaly and — with alerting on — says so, once. Leave "
+                    "blank for a feed with no fixed delivery time."
+                ),
             ),
             Field(
                 path="vendor_source.poll_interval_seconds",

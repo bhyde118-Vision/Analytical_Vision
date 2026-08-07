@@ -666,6 +666,7 @@ class Engine:
         else:
             self._safely(lambda: self.run_cycle(trigger="poll"))
 
+        self._check_daily_delivery(now)
         self._check_stale_feed()
         self._maybe_send_digest(now)
         self._maybe_prune(now)
@@ -680,6 +681,63 @@ class Engine:
             raise
         except Exception:  # pragma: no cover - isolation between independent duties
             logger.exception("A scheduled duty failed; the rest of the loop continues.")
+
+    def file_received_on(self, day: str) -> bool:
+        """Whether an export was processed on a given local date."""
+        for record in self.state.processed_files().values():
+            processed_at = record.get("processed_at") if isinstance(record, dict) else None
+            if not processed_at:
+                continue
+            try:
+                stamp = datetime.fromisoformat(str(processed_at))
+            except ValueError:
+                continue
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            if stamp.astimezone(tz(self.config)).date().isoformat() == day:
+                return True
+        return False
+
+    def _check_daily_delivery(self, now: datetime) -> None:
+        """Say something when a once-a-day feed misses its delivery window.
+
+        A daily drop that quietly stops is the most common real fault on this kind of
+        integration, and the failure is silence: nothing errors, the service looks healthy,
+        and residents simply stop being created. Knowing the time the file is *supposed* to
+        arrive turns that into something noticeable the same morning.
+        """
+        expected = str(get_value(self.config, "vendor_source.expected_daily_by", "") or "").strip()
+        if not expected:
+            return
+
+        today = now.date().isoformat()
+        if self.state.sweep_last_run("daily_delivery_alert") == today:
+            return
+        if (now.hour, now.minute) < (parse_hhmm(expected).hour, parse_hhmm(expected).minute):
+            return
+        if self.file_received_on(today):
+            return
+
+        # Do not shout about a machine that has only just been switched on — but a negative
+        # elapsed time means the clock moved backwards, which must not suppress the alert.
+        if self._started_at is not None:
+            since_start = (now - self._started_at.astimezone(tz(self.config))).total_seconds()
+            if 0 <= since_start < 300:
+                return
+
+        message = (
+            f"No export has been processed today, and one was expected by {expected}. "
+            f"Nothing is broken on this side — the feed itself has not delivered."
+        )
+        logger.warning(message)
+        self.bus.publish("warning", message)
+        self.notifier.send(
+            f"Alocity Link — today's export has not arrived at {get_value(self.config, 'customer', '')}",
+            message + "\n\nResidents added since the last file will not be created until it does.",
+            level="warning",
+        )
+        self.state.mark_sweep_ran("daily_delivery_alert", today)
+        self.state.save()
 
     def _check_stale_feed(self) -> None:
         hours = int(get_value(self.config, "notifications.alert_on_no_file_hours", 0) or 0)
@@ -799,6 +857,8 @@ class Engine:
                 "mode": get_value(self.config, "vendor_source.mode", "local_folder"),
                 "last_file_name": stats.get("last_file_name"),
                 "last_file_at": stats.get("last_file_at"),
+                "expected_daily_by": get_value(self.config, "vendor_source.expected_daily_by", ""),
+                "received_today": self.file_received_on(local_now(self.config).date().isoformat()),
             },
             "api": {
                 "authenticated": bool(self.client and self.client.is_authenticated),

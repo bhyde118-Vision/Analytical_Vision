@@ -59,6 +59,7 @@ Where the resident export comes from. Local folder and FTP behave identically fr
 | `vendor_source.ftp.passive` | true / false | `true` | Passive suits most firewalls. Ignored for SFTP. (_advanced_) |
 | `vendor_source.ftp.private_key_path` | text | `""` | Optional key-based authentication for SFTP. Leave blank to use the password. (_advanced_) |
 | `vendor_source.file_pattern` | text | `"*.csv"` | Which filenames count as an export, in either mode. Glob syntax. |
+| `vendor_source.expected_daily_by` | text | `""` | For a feed that delivers once a day. If nothing has arrived by this time, the cycle raises an anomaly and — with alerting on — says so, once. Leave blank for a feed with no fixed delivery time. |
 | `vendor_source.poll_interval_seconds` | whole number (5–86400 seconds) | `60` | How often the loop checks for a new file and re-evaluates the enrollment windows. |
 | `vendor_source.encoding` | one of `utf-8-sig`, `utf-8`, `cp1252`, `latin-1` | `"utf-8-sig"` | utf-8-sig tolerates the byte-order mark Excel-exported CSVs carry. Plain utf-8 would silently break the first column header. (_advanced_) |
 | `vendor_source.delimiter` | one of `auto`, `,`, `;`, `	`, `|` | `"auto"` | Delimiter (_advanced_) |
@@ -230,6 +231,7 @@ This is exactly what `config.example.json` contains — every key at its default
       "private_key_path": ""
     },
     "file_pattern": "*.csv",
+    "expected_daily_by": "",
     "poll_interval_seconds": 60,
     "encoding": "utf-8-sig",
     "delimiter": "auto",

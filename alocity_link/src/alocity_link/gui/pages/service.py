@@ -104,7 +104,8 @@ class ServicePage(QWidget):
         layout.addLayout(header)
 
         self.service_grid = KeyValueGrid()
-        for key in ("Status", "Process id", "Start type", "Recovery", "Binary", "Heartbeat"):
+        for key in ("Status", "Process id", "Start type", "Recovery", "Binary", "Heartbeat",
+                    "Settings"):
             self.service_grid.add(key, mono=(key == "Binary"))
         layout.addWidget(self.service_grid)
 
@@ -372,6 +373,26 @@ class ServicePage(QWidget):
         else:
             heartbeat = f"{runtime.humanize_seconds(age)} ago · {status.get('runner', '?')}"
         self.service_grid.set("Heartbeat", heartbeat)
+
+        # Make the settings watch visible: it is the reason no restart is needed.
+        watch = status.get("config") or {}
+        if watch.get("watching"):
+            reloads = int(watch.get("reloads") or 0)
+            last = watch.get("last_reload_at")
+            summary = str(watch.get("last_reload_summary") or "")
+            text = "watched — changes apply on the next poll"
+            if reloads:
+                text += (
+                    f" · {reloads} applied so far, last {format_timestamp(last, '%d %b %H:%M')}"
+                )
+                if summary:
+                    text += f" ({summary[:90]}{'…' if len(summary) > 90 else ''})"
+            self.service_grid.set("Settings", text)
+        else:
+            self.service_grid.set(
+                "Settings", "watched while the engine runs — changes apply on the next poll"
+            )
+
         self._refresh_engine_card()
 
     def on_tick(self) -> None:

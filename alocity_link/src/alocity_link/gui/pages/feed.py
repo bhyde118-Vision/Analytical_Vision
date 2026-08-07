@@ -145,8 +145,8 @@ class FeedPage(QWidget):
         ))
 
         self.health = KeyValueGrid()
-        for key in ("Last file received", "When", "Rows read", "Files processed", "Waiting now",
-                    "Alert if silent for"):
+        for key in ("Today's file", "Expected by", "Last file received", "When", "Rows read",
+                    "Files processed", "Alert if silent for"):
             self.health.add(key)
         layout.addWidget(self.health)
 
@@ -389,6 +389,30 @@ class FeedPage(QWidget):
         last_at = stats.get("last_file_at")
         rows = (processed.get(last_name) or {}).get("rows") if last_name else None
 
+        palette = colours(self.context.theme)
+
+        # "Did today's file arrive?" is the question this panel exists to answer.
+        from ...scheduler import local_now
+
+        today = local_now(config).date().isoformat()
+        received_today = _processed_on(processed, config, today)
+        expected = str(get_value(config, "vendor_source.expected_daily_by", "") or "").strip()
+        overdue = bool(expected and not received_today and _past(config, expected))
+
+        self.health.set("Today's file", "arrived" if received_today else "not yet")
+        today_label = self.health.value_label("Today's file")
+        if today_label is not None:
+            today_label.setStyleSheet(
+                f"color: {palette['success'] if received_today else (palette['danger'] if overdue else palette['warning'])};"
+                " font-weight: 600;"
+            )
+
+        self.health.set(
+            "Expected by",
+            (f"{expected} — overdue" if overdue else expected) if expected
+            else "no fixed time set",
+        )
+
         self.health.set("Last file received", last_name or "none yet")
         self.health.set(
             "When",
@@ -396,7 +420,6 @@ class FeedPage(QWidget):
         )
         self.health.set("Rows read", str(rows) if rows is not None else "—")
         self.health.set("Files processed", str(len(processed)))
-        self.health.set("Waiting now", str(self.files.rowCount() and "see the list below" or "—"))
 
         hours = int(get_value(config, "notifications.alert_on_no_file_hours", 0) or 0)
         enabled = bool(get_value(config, "notifications.enabled", False))
@@ -412,7 +435,6 @@ class FeedPage(QWidget):
 
             age = runtime.seconds_until(last_at)
             stale = age is not None and -age > max(1, hours or 36) * 3600
-            palette = colours(self.context.theme)
             label.setStyleSheet(f"color: {palette['danger'] if stale else palette['text']};")
 
     def save(self) -> None:
@@ -436,6 +458,35 @@ class FeedPage(QWidget):
             "restart needed.",
             "success",
         )
+
+
+def _processed_on(processed: dict[str, Any], config: dict[str, Any], day: str) -> bool:
+    """Whether any export was processed on the given local date."""
+    from datetime import datetime, timezone
+
+    from ...config import tz
+
+    for record in processed.values():
+        stamp_text = record.get("processed_at") if isinstance(record, dict) else None
+        if not stamp_text:
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(stamp_text))
+        except ValueError:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp.astimezone(tz(config)).date().isoformat() == day:
+            return True
+    return False
+
+
+def _past(config: dict[str, Any], hhmm: str) -> bool:
+    from ...scheduler import local_now, parse_hhmm
+
+    now = local_now(config)
+    target = parse_hhmm(hhmm)
+    return (now.hour, now.minute) >= (target.hour, target.minute)
 
 
 def _brush(colour: str):
