@@ -93,7 +93,7 @@ using:
 > valid per account, so asking for another here would break the cycle that is using it.
 
 Stop the service, or read the Alocity light — which reports what the service is seeing for
-free. `alocity-link check` behaves identically from the command line. The one exception is
+free. `AlocityLink.exe check` behaves identically from the command line. The one exception is
 **API console → Authenticate**, whose entire purpose is to show the `/accesstoken` exchange;
 it takes a fresh token deliberately, and is still refused while an engine is running.
 

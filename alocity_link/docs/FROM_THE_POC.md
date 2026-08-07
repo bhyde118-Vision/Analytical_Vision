@@ -44,7 +44,7 @@ These were proven live and are reproduced exactly:
 | **Vendor feed screen** | The FTP/FTPS/SFTP connection, a test button, the remote listing with the next file marked, and "did today's file arrive?". |
 | **Setup wizard** | Opens itself on a first run; tests each connection from the step that configures it, and proposes the column mapping from the export's real headers. Always finishes in dry-run mode. |
 | **Every setting editable** | Generated from the schema, so the form can never be missing a key. Live validation, inline explanations, a raw JSON tab, and a backup on every save. |
-| **Service tab** | Install, start, stop, restart, uninstall, with elevation handling; status, PID, start type, recovery policy, heartbeat age, and the Windows event log. |
+| **Settings → Background** | Install, start, stop, restart, uninstall, with elevation handling; status, PID, start type, recovery policy, heartbeat age, and the Windows event log. |
 | **Clocks** | Live countdowns to the next poll, the next selfie sweep, the next credential sweep, the next scheduled cycle and the next digest — computed from configuration even when nothing is running. |
 | **Timeline** | When each process actually ran, down to the individual invitation and the resident it went to. |
 | **Application icon and theme** | A generated Alocity mark, dark and light themes, tray icon, and a drop-in slot for official artwork. |
@@ -64,7 +64,7 @@ These were proven live and are reproduced exactly:
 | **36-bit QR credentials** | The member number folded into Alocity's 36-bit card number — 075235A becomes 7523501 — shown in decimal, hex and binary with the bits used. The width, the layout, the facility code and what the QR encodes are all settings, because the exact layout is still to be confirmed. |
 | **Settings without a restart** | The service watches config.json and adopts a valid change on its next poll — a new enrollment time, a new column map, live mode, new FTP credentials. An invalid file is refused and the service keeps running on what it had. |
 | **Daily-delivery watch** | Tell it when the vendor's daily file is due; if nothing has arrived by then it says so, once, that morning. |
-| **Self-test** | `alocity-link verify` drives a complete dry run and live run through a throwaway installation against the built-in mock, in about a second. |
+| **Self-test** | `AlocityLink.exe verify` drives a complete dry run and live run through a throwaway installation against the built-in mock, in about a second. |
 | **Alerting** | Webhook (Teams and Slack) or SMTP on cycle failure, authentication failure, and a feed that has gone quiet — plus a daily digest. |
 | **Status endpoint** | `/health`, `/status` and Prometheus `/metrics` on localhost. |
 | **Run history** | Every cycle and every per-resident action in SQLite, behind the chart, the timeline and the CSV exports. |
@@ -80,7 +80,7 @@ These were proven live and are reproduced exactly:
 | 2 | Vendor FTP connection details | **Ready and now tested.** FTP, FTPS and SFTP are implemented, testable from the application, and exercised end to end against a real FTP server in the test suite — listing, MLSD fallback, retrieval, byte-order marks and full cycles. Only the host, port and credentials from Jonas are outstanding. |
 | 3 | Authentication and token expiry | **Resolved.** |
 | 4 | The default access group | **Resolved for the POC** (765, "WI MEMBERS"). Confirm before a real rollout. |
-| 5 | Hosting and restart after power loss | **Resolved** — Windows Service, automatic start, automatic restart, installable and verifiable from the Service tab. |
+| 5 | Hosting and restart after power loss | **Resolved** — Windows Service, automatic start, automatic restart, installable and verifiable from Settings → Background. |
 | 6 | Residents who leave | **Resolved** — two gates, a per-cycle ceiling, and the truncated-export guards. |
 | 7 | Member number and QR ownership | **Half built.** Generation ships, including the 36-bit card number in decimal, hex and binary. Which field on Create User carries the number, and which representation the readers expect, are both settings away. |
 

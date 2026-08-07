@@ -121,7 +121,7 @@ nothing the second time — it reuses what is already held and simply confirms i
 **Nothing takes a token while an engine is running.** If the service — or a run started from
 the window — holds the token, the application will not authenticate at all. Press a test
 button then and it says so, and points at the Alocity connection light, which reports what
-the running engine is seeing for free. `alocity-link check` behaves the same way and skips
+the running engine is seeing for free. `AlocityLink.exe check` behaves the same way and skips
 the Alocity half rather than breaking a live cycle.
 
 The one deliberate exception is **API console → Authenticate**, whose entire purpose is to
@@ -154,7 +154,7 @@ noisy backfill rather than a failed one. It is still worth tracking down.
 | --- | --- |
 | Is anything down? | The three **connection lights** in the sidebar — vendor feed, Alocity, Windows Service — visible from every screen. Hover for the detail, click to go to the screen that can fix it. |
 | Will it keep syncing when the window is closed? | The **Windows Service** light. Green means the service is running and does not need the window open; grey means nothing will run once you close it. |
-| Is it running? | The **Dashboard** — engine state, and a live countdown to every scheduled moment. Or `sc.exe query AlocityLink`. Or `alocity-link status`. |
+| Is it running? | The **Live transfer** screen and the state pill in the header. Or `sc.exe query AlocityLink`. Or `AlocityLink.exe status`. |
 | Has my list reached Alocity yet? | **Live transfer** — green is in and enrolled, amber is created and still enrolling, red needs attention, grey has not been transferred yet. Press "Include the waiting export" to see the residents still to come. |
 | How much longer will the backfill take? | **Live transfer** — the progress bar and finish time come from the running engine, so they are the same whether it runs in the application or as the service. |
 | What has it been doing? | The **Service** tab timeline, or `logs\alocity_link.log`. Every cycle writes a summary line. |
@@ -162,8 +162,39 @@ noisy backfill rather than a failed one. It is still worth tracking down.
 | Who is still pending? | **Residents**, filtered to "Awaiting a selfie invitation" or "Awaiting a mobile credential". |
 | Change a setting | **Settings**, **Vendor feed** or **Column mapping**, then Save. A running service picks the change up on its next poll — no restart, no reinstall, no code change. |
 | Stop it | **Service** tab → Stop, or `Stop-Service AlocityLink`. |
-| Is the installation itself sound? | `alocity-link verify` — 21 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
-| Investigate an API problem | The **API console**, or `api_tester.bat`. Both show the exact raw request and response. |
+| Is the installation itself sound? | `AlocityLink.exe verify` — 21 checks against a built-in mock, touching nothing real. Also under Settings → Diagnostics. |
+| Does the real Alocity account work? | `AlocityLink.exe livecheck --email you@example.com` — see below. |
+| Get the member numbers out | **Residents → Export CSV**. Columns, order and headings are set in Settings → Resident export. |
+| Investigate an API problem | The **API console**, or `AlocityLink.exe api`. Both show the exact raw request and response. |
+
+### Proving the real account
+
+`verify` proves the pipeline against a built-in mock. What it cannot prove is that *this*
+account, with *these* credentials, behaves the same way. That is what `livecheck` is for:
+
+```powershell
+AlocityLink.exe livecheck --email you@example.com --phone +19545550100
+```
+
+It walks the whole API surface in the order the product uses it — authenticate, read the
+directory, read and resolve the access groups, create a user, associate them with the group,
+send a selfie invitation, issue a mobile credential, confirm one token covered all of it —
+and then **deletes the user it created**, so the account is left exactly as it was found.
+
+Three things worth knowing before running it:
+
+- **It writes to the live account.** The invitation genuinely arrives at the address you
+  give it. It says so and asks for a typed confirmation first; `--yes` skips that for
+  scripted runs, and `--read-only` stops after the three read steps and writes nothing.
+- **Cleanup runs even when a step fails.** A check that left a stray resident behind every
+  time something went wrong would be worse than no check. If the deletion itself fails, the
+  output names the user id that needs removing.
+- **The test user is unmistakeable.** It is created as
+  `you+alocity-link-livecheck-<timestamp>@…`, so an abandoned one is obvious and repeated
+  runs never collide on Alocity's uniqueness rules.
+
+It refuses to run while the service holds the token, for the same reason everything else
+does.
 
 ### Monitoring from something else
 
@@ -263,9 +294,9 @@ aside, with its line number recorded earlier in the log. The other rows processe
 | `Could not find an Alocity group named '…'` | The group name does not match any group on the account. The error lists the ones it found; or set the numeric ID directly, which is the more predictable option. |
 | `The export … is missing a mapped column for …` | The export's headers changed. Settings → Vendor feed → Column mapping. The error lists every header it actually found. |
 | Skipped rows in the cycle summary | Those rows had no email, no name, or an unusable phone number. The log names the row numbers and the reason for each. |
-| "New" is always zero | Almost always the column map not matching the real export. Run `alocity-link preview` to see the headers it found. |
+| "New" is always zero | Almost always the column map not matching the real export. Run `AlocityLink.exe preview` to see the headers it found. |
 | Residents are not receiving invitations | Check the enrollment times, and the machine's clock and timezone. Sweeps fire once per configured time per day. |
-| The service starts then stops immediately | Usually a configuration error. Run `alocity-link --once --dry-run` in a console to see the message directly instead of hunting through Event Viewer. |
+| The service starts then stops immediately | Usually a configuration error. Run `AlocityLink.exe --once --dry-run` in a console to see the message directly instead of hunting through Event Viewer. |
 | The dashboard says "stopped" but the service is running | The heartbeat is older than three minutes. Check the log for a stuck cycle; a very large backfill can hold the engine busy for a long time, but it publishes progress as it goes. |
 
 ---

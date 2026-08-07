@@ -19,14 +19,21 @@ was verified end to end against the live Alocity API.
 
 ## What you get
 
-| | |
-| --- | --- |
-| **`AlocityLink.exe`** | The desktop application — dashboard, settings, service control, residents, logs, API console, QR tools |
-| **`AlocityLinkService.exe`** | The Windows Service body: starts at boot, restarts itself after a crash or power cut |
-| **`alocity-link.exe`** | The command line — `run`, `verify`, `check`, `preview`, `qr`, `api`, `service`, `status` |
+**One executable.** `AlocityLink.exe` is the whole product, and what it does depends on how
+it is started:
 
-Deploying is copying a folder. Nothing is installed system-wide on the customer's machine;
-there is no build step and no dependency resolution there.
+| Started as | What it does |
+| --- | --- |
+| `AlocityLink.exe` | Opens the desktop application |
+| `AlocityLink.exe --service` | Runs the background Windows Service, which is how the Service Control Manager starts it |
+| `AlocityLink.exe verify` (and every other subcommand) | The command line — `run`, `verify`, `check`, `livecheck`, `preview`, `qr`, `api`, `service`, `status` |
+
+It is built windowed, so double-clicking never flashes up a console, and reattaches to the
+terminal that launched it when it is used as a command line.
+
+Deploying is copying the folder — onto a USB stick, or into an email. Nothing is installed
+system-wide on the customer's machine; there is no build step and no dependency resolution
+there.
 
 ![Dashboard](docs/screenshots/01-dashboard.png)
 
@@ -34,95 +41,60 @@ there is no build step and no dependency resolution there.
 
 ## The desktop application
 
-**Setup wizard** — opens by itself on a first run, and is reachable from the header at any
-time. Six steps in the order the answers actually arrive, testing every connection from the
-step that configures it. It reads the real export's headers and **proposes the column
-mapping**, then tells you how many usable residents that mapping finds — getting that
-mapping wrong is the most common reason a cycle silently creates nobody. It always finishes
-in dry-run mode; it cannot put an installation live.
+**Three screens.** It had eleven, in three sidebar groups, and most of them were places you
+went once during setup or once when something was wrong — which made the two screens that
+matter every day harder to find. Nothing was removed; the rest are tabs inside Settings.
 
-**Dashboard** — engine state, mode, residents tracked, what is still pending, and a live
-countdown to every scheduled moment: the next file poll, the selfie sweep, the credential
-sweep, the scheduled cycle and the daily digest. Plus the last cycle in full, a thirty-day
-activity chart, and a live event feed. Manual buttons run a preview (which never writes), a
-cycle, either sweep, or a connection test.
+**Live transfer** — the screen to watch during a rollout, and the one it opens on. One
+colour per resident: green is in Alocity and fully enrolled, amber is created but still
+waiting on an invitation or a credential, red needs attention with the reason on the row,
+grey is in today's export and not transferred yet. Above the list, a progress bar and an
+estimated finish time taken from the running engine — the same numbers whether the work runs
+in this window or as the background service.
 
-**Live transfer** — the screen to watch during a rollout. One colour per resident: green
-is in Alocity and fully enrolled, amber is created but still waiting on an invitation or a
-credential, red needs attention with the reason on the row, grey is in today's export and
-not transferred yet. Above the list, a progress bar and an estimated finish time taken from
-the running engine — the same numbers whether it runs in the application or as the Windows
-Service. Beside it, the **throttle**: provisioning one resident costs two Alocity calls, so
-at the documented 100 requests a minute a 4,500-resident backfill is about ninety minutes,
-and the table shows what every other rate would be worth before anyone asks Alocity to
-raise the limit. Changing the throttle takes effect on a running engine without
-re-authenticating, so it is safe to adjust mid-backfill.
+**Residents** — everyone this integration has provisioned, what is still pending for each,
+and their history, including the member number. Load the Alocity directory on top to fill in
+names and reveal anyone who exists in Alocity but was never created from here. Re-send an
+invitation or issue a credential for one person, and export the lot to CSV with the columns,
+order and headings you chose.
+
+**Settings** — everything else, as tabs:
+
+| Tab | What it holds |
+| --- | --- |
+| **Setup** | The guided six-step wizard, and whether setup has actually been finished |
+| **Vendor feed** | FTP, FTPS, SFTP or a watched folder; a test button; the remote listing; whether today's file arrived |
+| **Column mapping** | *surname* is the **Last name**, in plain English, with real values from the real file — everything else can be right and this one wrong, and the result is a service that runs perfectly and creates nobody |
+| **Background** | The Windows Service: install, start, stop, heartbeat, and the timeline of every cycle and invitation |
+| **All settings** | Every value in `config.json`, generated from the schema, each with its own explanation and live validation. The throttle lives here |
+| **Logs** | The activity log tailed live, filtered by level, searchable |
+| **Diagnostics** | The self-test, the QR tools, housekeeping, and the API console that shows the exact raw request and response |
+| **About** | Version, paths, licences |
 
 **Connection lights** — three dots in the sidebar, on every screen: the vendor feed, the
 Alocity API and the Windows Service. While something is running they are read from its
 heartbeat, which is free and is the state of the process actually doing the work; when
 nothing is running they are probed directly. They are never probed *while* something runs,
 because Alocity invalidates the previous access token whenever a new one is issued — a
-status light that broke a running backfill would be worse than no status light. Closing the
-window says which of the three cases you are in, rather than the same line every time.
+status light that broke a running backfill would be worse than no status light. Clicking one
+opens the tab that can do something about it. Closing the window says which of the three
+cases you are in, rather than the same line every time.
 
 **One access token, reused.** Alocity keeps exactly one token valid per account: issuing a
 new one silently invalidates whoever held the last. So a token is fetched once and reused
 until it is within two minutes of expiring — a 4,500-resident backfill is ~9,000 requests on
-a single token — and the whole desktop application shares one, rather than minting a fresh
-one per button press. Nothing takes a token while an engine is running; press a test button
-then and it says so instead of quietly killing the cycle it was reporting on. If the token
-count climbs anyway, the Alocity light turns amber and says *token contested*, because that
-means something else is authenticating against the same account.
+a single token — and the whole application shares one, rather than minting a fresh one per
+button press. Nothing takes a token while an engine is running; press a test button then and
+it says so instead of quietly killing the cycle it was reporting on. If the token count
+climbs anyway, the Alocity light turns amber and says *token contested*, because that means
+something else is authenticating against the same account.
 
-**Service** — is it installed, is it running, what process id, what start type, what
-recovery policy, and when did its heartbeat last land. Install, start, stop, restart and
-uninstall from here, with an elevation prompt when the application is not running as
-administrator. Below that, the timeline: every cycle, sweep and resident action this
-installation has recorded, including the exact moment each invitation went out.
-
-**Vendor feed** — built around the two questions that actually get asked about a daily FTP
-drop: can we reach it, and did today's file turn up? Connection details for FTP, FTPS, SFTP
-or a watched folder, a test button, the remote listing with the next file marked, and when
-the last export arrived.
-
-**Column mapping** — the plainest screen in the product, because everything else can be
-right and this one wrong and the result is a service that runs perfectly and creates
-nobody. Real columns from the real file down the left, plain English on the right —
-*surname* is the **Last name**, *email addr* is the **Email address** — with actual values
-from the file in between, and a preview of exactly what Alocity would receive.
-
-**Settings** — every value in `config.json`, generated from the schema, so nothing can be
-missing. Each setting carries its own explanation, the right kind of editor, live
-validation, and a note about whether it needs a service restart. There is a raw JSON tab
-for the whole file at once, a backup taken on every save with one-click restore, and
-buttons that prove the Alocity connection, the vendor feed and the alert channels work.
-
-**Residents** — everyone this integration provisioned, what is still pending for each, and
-their history. Load the Alocity directory on top to fill in names and reveal anyone who
-exists in Alocity but was never created from here. Re-send an invitation or issue a
-credential for one person, and export the lot to CSV.
-
-**Logs** — the activity log tailed live, filtered by level, searchable, with rotation
-generations available from a dropdown.
-
-**API console** — one Alocity endpoint at a time, showing the exact request and response.
-Read-only calls run immediately; anything that writes asks first. Built so the evidence for
-a support ticket is one click away.
-
-**Tools** — member-number QR credentials (single, batch, printable contact sheet, CSV
-manifest) and housekeeping: state inspection, backups, history pruning and exports.
-
-| | |
-| --- | --- |
-| ![Service](docs/screenshots/03-service.png) | ![Settings](docs/screenshots/08-settings.png) |
-| **Service** — install, control, heartbeat, and when each process actually ran | **Settings** — every key, explained, validated as you type |
-| ![Column mapping](docs/screenshots/07-column-mapping.png) | ![Vendor feed](docs/screenshots/06-vendor-feed-ftp.png) |
-| **Column mapping** — surname = Last name, in plain English | **Vendor feed** — the FTP connection, and whether today's file arrived |
-| ![Setup wizard](docs/screenshots/19-setup-wizard-vendor-feed.png) | ![Residents](docs/screenshots/04-residents.png) |
-| **Setup wizard** — tests the feed and proposes the column mapping | **Residents** — who is provisioned, and what is still pending |
-
-Every screen, every control: **[docs/GUI_GUIDE.md](docs/GUI_GUIDE.md)**.
+**The member number** is read from the export and stored against every resident, but **not
+yet sent to Alocity** — which field carries it is still open. Capturing it is on by default
+precisely because a number not captured today cannot be backfilled later without
+re-processing every export. Name the field in Settings once Alocity confirms it and it
+starts shipping, with no code change and no re-import. Until then, the resident CSV export is
+how you get those numbers out.
 
 ## Beyond the proof of concept
 
@@ -155,12 +127,12 @@ Everything the specification described is here, plus:
   settings, because the exact layout Alocity expects is still to be confirmed.
 - **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
   touching a live account.
-- **A built-in self-test** — `alocity-link verify` drives a complete dry run and live run
+- **A built-in self-test** — `AlocityLink.exe verify` drives a complete dry run and live run
   through a throwaway installation against that mock, in about a second. Twenty-one checks,
   nothing real read or written. If it passes, everything except the customer's own
   credentials and connectivity is known good.
 - **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.
-- **437 automated tests** — mocked where it matters, and real where it counts: full cycles
+- **492 automated tests** — mocked where it matters, and real where it counts: full cycles
   over HTTP against a mock Alocity, and over FTP against a real in-process FTP server.
 
 ## Quick start (from source)
@@ -169,9 +141,9 @@ Everything the specification described is here, plus:
 pip install -r requirements.txt
 
 export PYTHONPATH=src
-python -m alocity_link.cli verify        # self-test the whole pipeline, ~1 second
-python -m alocity_link.cli init          # writes config.json and config.example.json
-python -m alocity_link.cli gui           # open the desktop application
+python -m alocity_link verify            # self-test the whole pipeline, ~1 second
+python -m alocity_link init              # writes config.json and config.example.json
+python -m alocity_link                   # open the desktop application
 ```
 
 Try it end to end without an Alocity account:
@@ -179,8 +151,8 @@ Try it end to end without an Alocity account:
 ```bash
 python -m alocity_link.tools.mock_alocity --port 8901 --seed 50
 # then point alocity_api.base_url at http://127.0.0.1:8901/v1/integration-management
-python -m alocity_link.cli preview       # reconcile the sample export, write nothing
-python -m alocity_link.cli run --once --live
+python -m alocity_link preview           # reconcile the sample export, write nothing
+python -m alocity_link run --once --live
 ```
 
 ## Quick start (Windows release)
@@ -194,31 +166,39 @@ On the target machine:
 
 ```powershell
 # 1. Copy the folder, e.g. to C:\AlocityLink
-.\alocity-link.exe verify               # 21 self-checks, touching nothing real
-# 2. Fill in Settings in AlocityLink.exe (or edit config.json) — the wizard opens by itself
-.\alocity-link.exe check                 # proves the feed, the API, and the access group
-.\alocity-link.exe --once --dry-run      # a safe preview of a real cycle
-.\alocity-link.exe --once --live --limit 1   # one real resident — use your own details
-# 3. Set execution_mode.mode to "live", then install the service from the Service tab
+.\AlocityLink.exe verify                     # 21 self-checks against a built-in mock
+# 2. Double-click AlocityLink.exe — the setup wizard opens by itself
+.\AlocityLink.exe check                      # proves the feed, the API and the access group
+.\AlocityLink.exe livecheck --email you@example.com
+#    ^ every endpoint against the REAL account: creates one marked test user,
+#      groups them, invites them, credentials them, then deletes them again
+.\AlocityLink.exe --once --dry-run           # a safe preview of a real cycle
+.\AlocityLink.exe --once --live --limit 1    # one real resident — use your own details
+# 3. Set execution_mode.mode to "live", then turn on background running in Settings
 ```
 
 ## Command line
 
-```
-alocity-link --once --dry-run              safe single cycle, no writes
-alocity-link --once --dry-run --limit 5    same, first 5 net-new residents only
-alocity-link --once --live --limit 5       LIVE: creates up to 5 real users
-alocity-link --live                        LIVE: persistent loop, unbounded
-alocity-link                               whatever config.json says
+One binary, so every one of these is the same file that opens the window.
 
-alocity-link verify                        self-test the whole pipeline against a built-in mock
-alocity-link check                         validate the configuration and prove connectivity
-alocity-link preview                       reconcile the waiting export, print what would happen
-alocity-link api                           the interactive endpoint tester
-alocity-link qr 075235 075235A             generate member-number QR credentials
-alocity-link service install|start|stop|restart|uninstall|status
-alocity-link status                        print the live runtime status as JSON
-alocity-link gui                           open the desktop application
+```
+AlocityLink.exe                            open the desktop application
+AlocityLink.exe --service                  run as the Windows Service (the SCM does this)
+
+AlocityLink.exe --once --dry-run           safe single cycle, no writes
+AlocityLink.exe --once --dry-run --limit 5 same, first 5 net-new residents only
+AlocityLink.exe --once --live --limit 5    LIVE: creates up to 5 real users
+AlocityLink.exe --live                     LIVE: persistent loop, unbounded
+AlocityLink.exe run                        whatever config.json says
+
+AlocityLink.exe verify                     self-test the whole pipeline against a built-in mock
+AlocityLink.exe check                      validate the configuration and prove connectivity
+AlocityLink.exe livecheck --email you@…    every endpoint against the REAL account, then clean up
+AlocityLink.exe preview                    reconcile the waiting export, print what would happen
+AlocityLink.exe api                        the interactive endpoint tester
+AlocityLink.exe qr 075235 075235A          generate member-number QR credentials
+AlocityLink.exe service install|start|stop|restart|uninstall|status
+AlocityLink.exe status                     print the live runtime status as JSON
 ```
 
 ## Safety
@@ -257,7 +237,7 @@ alocity_link/
 │  ├─ service/             the Windows Service wrapper and its install scripts
 │  ├─ branding/            palette and the generated application icon
 │  └─ tools/               the API tester and the mock Alocity API
-├─ tests/                  437 tests
+├─ tests/                  492 tests
 ├─ build/                  PyInstaller spec, build script, Inno Setup installer
 ├─ docs/                   installation, configuration, operations, developer, API
 └─ sample_data/            a sample vendor export

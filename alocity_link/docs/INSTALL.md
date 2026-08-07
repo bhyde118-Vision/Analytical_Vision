@@ -19,15 +19,12 @@ generates the icon, runs PyInstaller and assembles:
 
 ```
 dist\AlocityLink\
-  AlocityLink.exe            the desktop application
-  alocity-link.exe           the command line
-  AlocityLinkService.exe     the Windows Service body
+  AlocityLink.exe            everything: the window, the service, the command line
   config.example.json        annotated template
   sample_data\               a sample export
   docs\                      these guides
   service\                   install_service.ps1 / uninstall_service.ps1
   branding\                  drop alocity.ico here to use official artwork
-  run.bat  gui.bat  api_tester.bat
 ```
 
 Optionally wrap it in a single-file installer (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
@@ -82,28 +79,28 @@ optionally registers the Windows Service.
    - `timezone` — must match where this machine actually is
 3. **Prove the installation itself works**, before any credential is involved:
    ```powershell
-   .\alocity-link.exe verify
+   .\AlocityLink.exe verify
    ```
    Twenty-one checks in about a second: a throwaway installation, a built-in mock Alocity
    API, and a full dry run and live run through the pipeline. Nothing real is touched. Also
-   on the Tools tab, under Maintenance.
+   under Settings → Diagnostics, in Tools and self-test.
 
 4. **Prove the connections** — Settings → Backups and tests, or from a console:
    ```powershell
-   .\alocity-link.exe check
+   .\AlocityLink.exe check
    ```
 5. **Dry-run one cycle**:
    ```powershell
-   .\alocity-link.exe --once --dry-run
+   .\AlocityLink.exe --once --dry-run
    ```
    Confirm it authenticates and that the reconciliation numbers look plausible.
 6. **Do one small live run**, pointed at a test file containing your own contact details so
    any real invitation lands on you:
    ```powershell
-   .\alocity-link.exe --once --live --limit 1
+   .\AlocityLink.exe --once --live --limit 1
    ```
 7. **Set `execution_mode.mode` to `"live"`** once step 5 looks right.
-8. **Install the service** — the Service tab, or from an elevated PowerShell:
+8. **Turn on background running** — Settings → Background, or from an elevated PowerShell:
    ```powershell
    .\service\install_service.ps1
    ```
@@ -123,8 +120,8 @@ optionally registers the Windows Service.
 
 | | Step | Confirms |
 | --- | --- | --- |
-| 1 | `alocity-link verify` passes all 21 checks | The installation itself is sound |
-| 2 | `alocity-link check` succeeds | The access key is valid, the feed is reachable, the group resolves |
+| 1 | `AlocityLink.exe verify` passes all 21 checks | The installation itself is sound |
+| 2 | `AlocityLink.exe check` succeeds | The access key is valid, the feed is reachable, the group resolves |
 | 3 | `--once --dry-run` reconciliation counts look plausible | The column map matches the real export |
 | 4 | Skipped-row count is zero, or understood | The export is clean, or the exceptions are known |
 | 5 | `--once --live --limit 1` with your own details | A real user, a real invitation, a real credential |

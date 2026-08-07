@@ -244,7 +244,7 @@ end. It is a test double, never used by the shipping pipeline.
 
 ## Handing evidence to Alocity support
 
-The **API console** in the desktop application (and `api_tester.bat` on the command line)
+The **API console** in the desktop application (and `AlocityLink.exe api` on the command line)
 hits one endpoint at a time and shows the exact raw request and response — method, URL,
 headers and body. "Copy both for a support ticket" puts the pair on the clipboard with the
 Authorization header masked. That is the fastest way to give Alocity a reproducible example

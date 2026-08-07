@@ -96,7 +96,7 @@ the disk — the interface thread must never block. Take colours from
 
 ```bash
 pip install -r requirements.txt pytest pytest-cov pyftpdlib
-PYTHONPATH=src pytest -q                       # 437 tests
+PYTHONPATH=src pytest -q                       # 492 tests
 PYTHONPATH=src pytest --cov=alocity_link       # with coverage
 QT_QPA_PLATFORM=offscreen PYTHONPATH=src pytest tests/test_gui.py
 ```
