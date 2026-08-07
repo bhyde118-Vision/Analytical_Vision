@@ -35,7 +35,7 @@ vendor export ──▶ vendor_source ──▶ reconciliation ──▶ provisi
 | `qr.py` | Member-number QR credentials. |
 | `credentials.py` | Member number to 36-bit card number, in whichever layout is configured. |
 | `selftest.py` | The shipped self-test: a full pipeline run against the in-process mock, in a temporary root. |
-| `gui/` | The desktop application. Never calls Alocity directly — it goes through the same modules the service uses. |
+| `gui/` | The desktop application. Never calls Alocity directly — it goes through the same modules the service uses. Every screen is documented in [GUI_GUIDE.md](GUI_GUIDE.md). |
 | `tools/` | The standalone API tester, and the mock Alocity API. |
 
 ## The two rules

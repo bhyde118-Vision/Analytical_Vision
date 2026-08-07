@@ -347,11 +347,19 @@ def capture_wizard(app, context) -> None:
         "20-setup-wizard-schedule",
         "21-setup-wizard-review",
     )
+    #: Each step tests its own connection, so the shots show the result rather than an
+    #: empty panel and "Not tested yet."
+    actions = {1: "_test_alocity", 2: "_load_groups", 3: "_test_vendor"}
+
     wizard = SetupWizard(context)
     wizard.resize(960, 760)
     wizard.show()
     for index, name in enumerate(names):
         wizard._go_to(index)
+        action = actions.get(index)
+        if action:
+            getattr(wizard, action)()
+            settle(app, 150)
         grab(app, wizard, name)
     wizard.close()
 
@@ -418,8 +426,9 @@ def main() -> int:
         capture_wizard(app, context)
 
         print("Light theme:")
+        # Switched through the application's own path rather than by setting the
+        # stylesheet here, so the shot shows what a user's theme change produces.
         set_value(context.config, "ui.theme", "light")
-        app.setStyleSheet(stylesheet("light"))
         window._apply_theme("light")
         window._select_page(page_index("Dashboard"))
         grab(app, window, "22-dashboard-light")

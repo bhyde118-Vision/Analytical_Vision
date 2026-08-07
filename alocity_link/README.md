@@ -30,7 +30,7 @@ there is no build step and no dependency resolution there.
 
 ![Dashboard](docs/screenshots/01-dashboard.png)
 
-![Live transfer](docs/screenshots/17-live-transfer.png)
+![Live transfer](docs/screenshots/02-live-transfer.png)
 
 ## The desktop application
 
@@ -98,14 +98,14 @@ manifest) and housekeeping: state inspection, backups, history pruning and expor
 
 | | |
 | --- | --- |
-| ![Service](docs/screenshots/02-service.png) | ![Settings](docs/screenshots/09-settings-vendor-feed.png) |
+| ![Service](docs/screenshots/03-service.png) | ![Settings](docs/screenshots/08-settings.png) |
 | **Service** — install, control, heartbeat, and when each process actually ran | **Settings** — every key, explained, validated as you type |
-| ![Column mapping](docs/screenshots/14-column-mapping.png) | ![Vendor feed](docs/screenshots/15-vendor-feed.png) |
+| ![Column mapping](docs/screenshots/07-column-mapping.png) | ![Vendor feed](docs/screenshots/06-vendor-feed-ftp.png) |
 | **Column mapping** — surname = Last name, in plain English | **Vendor feed** — the FTP connection, and whether today's file arrived |
-| ![Setup wizard](docs/screenshots/11-setup-wizard-feed.png) | ![Residents](docs/screenshots/03-residents.png) |
+| ![Setup wizard](docs/screenshots/19-setup-wizard-vendor-feed.png) | ![Residents](docs/screenshots/04-residents.png) |
 | **Setup wizard** — tests the feed and proposes the column mapping | **Residents** — who is provisioned, and what is still pending |
 
-More in [docs/screenshots](docs/screenshots).
+Every screen, every control: **[docs/GUI_GUIDE.md](docs/GUI_GUIDE.md)**.
 
 ## Beyond the proof of concept
 
@@ -266,6 +266,7 @@ preference to the generated mark, with nothing to rebuild.
 
 | | |
 | --- | --- |
+| [docs/GUI_GUIDE.md](docs/GUI_GUIDE.md) | **Every screen, every control, with a screenshot of each** |
 | [docs/INSTALL.md](docs/INSTALL.md) | Building the release, installing on site, the go-live checklist |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting, generated from the schema |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Day-to-day operation, monitoring, troubleshooting |

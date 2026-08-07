@@ -239,3 +239,8 @@ tests.
 Somebody should know where the log lives and roughly what a normal cycle looks like. The
 cheapest arrangement is the daily digest to a shared mailbox: one message a day, and its
 absence is itself a signal.
+
+---
+
+Every screen in the desktop application, control by control, with a screenshot of each:
+**[GUI_GUIDE.md](GUI_GUIDE.md)**.

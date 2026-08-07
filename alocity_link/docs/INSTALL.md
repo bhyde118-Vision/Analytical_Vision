@@ -172,3 +172,8 @@ record.
 Configuration, state and logs are left in place, so reinstalling later resumes rather than
 starting over. `config.json` holds the Alocity access key — delete it by hand if the site
 is being decommissioned.
+
+---
+
+Whoever runs the site day to day should have **[GUI_GUIDE.md](GUI_GUIDE.md)** — every screen
+in the desktop application, what each control does, and a screenshot of each.
