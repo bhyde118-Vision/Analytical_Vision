@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import runtime
+from .. import connectivity, runtime
 from ..events import Event
 from .theme import colours, mono_font
 
@@ -458,3 +458,73 @@ def relative_time(iso_timestamp: str | None) -> str:
 
 def qdatetime(value: datetime) -> QDateTime:  # pragma: no cover - trivial adapter
     return QDateTime.fromSecsSinceEpoch(int(value.timestamp()))
+
+
+# --------------------------------------------------------------------------------------
+# Connection lights
+# --------------------------------------------------------------------------------------
+
+class StatusLight(QWidget):
+    """One dependency: a coloured dot, its name, and one line of current state.
+
+    Clicking it opens the screen that can do something about it — a red light nobody can
+    act on is just decoration.
+    """
+
+    clicked = Signal()
+
+    _COLOUR_KEY = {
+        connectivity.OK: "success",
+        connectivity.DEGRADED: "warning",
+        connectivity.DOWN: "danger",
+        connectivity.UNKNOWN: "text_muted",
+        connectivity.OFF: "text_muted",
+    }
+
+    def __init__(self, label: str, theme: str = "dark", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Transparent")
+        self.setCursor(Qt.PointingHandCursor)
+        self._theme = theme
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(8)
+
+        self._dot = QLabel("●")
+        self._dot.setFixedWidth(12)
+        layout.addWidget(self._dot, 0, Qt.AlignTop)
+
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        self._label = QLabel(label)
+        self._label.setObjectName("LightLabel")
+        self._summary = QLabel("Not checked")
+        self._summary.setObjectName("SidebarSubtitle")
+        self._summary.setWordWrap(True)
+        text.addWidget(self._label)
+        text.addWidget(self._summary)
+        layout.addLayout(text, 1)
+
+        self.set_probe(connectivity.unknown(label))
+
+    def set_probe(self, probe: "connectivity.Probe") -> None:
+        palette = colours(self._theme)
+        self._dot.setStyleSheet(
+            f"color: {palette[self._COLOUR_KEY.get(probe.state, 'text_muted')]}; font-size: 13px;"
+        )
+        self._summary.setText(probe.summary)
+
+        checked = ""
+        if probe.checked_at:
+            checked = f"\n\nChecked {relative_time(probe.checked_at)}"
+            if probe.source == "heartbeat":
+                checked += " — from the running engine, not a separate test"
+        self.setToolTip((probe.detail or probe.summary) + checked)
+
+    def set_theme(self, theme: str) -> None:
+        self._theme = theme
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt contract
+        self.clicked.emit()
+        super().mousePressEvent(event)

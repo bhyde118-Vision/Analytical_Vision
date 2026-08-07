@@ -18,7 +18,7 @@ photographs the result. Re-run it whenever a screen changes.
 
 **Contents**
 
-- [The window itself](#the-window-itself) — sidebar, header, tray, status bar
+- [The window itself](#the-window-itself) — sidebar, connection lights, header, tray, status bar
 - [Setup wizard](#setup-wizard) — the six first-run steps
 - **Operate** — [Dashboard](#dashboard) · [Live transfer](#live-transfer) · [Service](#service) · [Residents](#residents)
 - **Set up** — [Vendor feed](#vendor-feed) · [Column mapping](#column-mapping) · [Settings](#settings)
@@ -43,6 +43,33 @@ At the top, the Alocity mark and the customer name from `customer` in `config.js
 bottom, the live engine state, what it is doing, which process is doing it (`service`,
 `gui`, `cli`), and the application version.
 
+### Connection lights
+
+Three dependencies, three dots, on every screen rather than on a diagnostics page you have
+to remember to open. Hovering gives the detail; clicking opens the screen that can do
+something about it.
+
+| Light | Green | Amber | Red | Grey |
+| --- | --- | --- | --- | --- |
+| **Vendor feed** | today's file received, or the source is reachable | reachable, but nothing waiting or nothing today | unreachable | not checked |
+| **Alocity API** | authenticated | authenticated, with errors | not authenticated, or the call failed | no access key yet |
+| **Windows Service** | running | — | installed but stopped | not installed |
+
+**Where the answers come from.** While the service — or the engine in this application — is
+running, the first two lights are read from its heartbeat. That is both free and better
+evidence than any separate test, because it is the state of the process actually doing the
+work.
+
+When nothing is running there is no heartbeat to read, so the vendor source is listed and
+Alocity is authenticated directly, every `ui.connection_check_seconds` (300 by default;
+0 turns it off). **This never happens while something else is running**, and that is not an
+optimisation: Alocity invalidates the previous access token every time a new one is issued,
+so an application that authenticated on a timer would silently break a running backfill.
+The service light is a local query and refreshes every few seconds regardless.
+
+**Check now** forces all three immediately. While a service holds the token it re-reports
+from the heartbeat rather than authenticating — the rule holds even when you ask for it.
+
 ### Header
 
 | Control | What it does |
@@ -63,6 +90,16 @@ Closing the window minimises to the tray rather than quitting, so a machine that
 to keep syncing keeps syncing. (Turn that off with `ui.minimize_to_tray`.) The tray tooltip
 carries the engine state, the mode and a countdown to the next selfie sweep; right-click
 for **Open**, **Dashboard** and **Quit**.
+
+The notice shown on closing says what closing actually means, rather than the same line
+every time:
+
+- **Windows Service running** — "the Windows Service keeps syncing; it does not need this
+  window open."
+- **Only the in-application engine running** — a warning that it stops if you quit, and to
+  install the service.
+- **Nothing running at all** — a warning that nothing is syncing. That is the quiet failure
+  worth catching at the moment it starts, not a day later.
 
 ### Status bar
 
@@ -616,6 +653,7 @@ stands.
 
 | Question | Screen |
 | --- | --- |
+| Is anything down right now? | The **connection lights** in the sidebar, from any screen |
 | Is it running? | **Dashboard** — engine state and the next scheduled run |
 | Has my list reached Alocity? | **Live transfer** — green, amber, red, grey |
 | How long will the backfill take? | **Live transfer** — progress bar and finish time |
@@ -626,6 +664,7 @@ stands.
 | Did today's file arrive? | **Vendor feed** — *Did today's file arrive?* |
 | Is the vendor's server reachable? | **Vendor feed** → *Test the connection* |
 | Is my column mapping right? | **Column mapping** → *What Alocity would receive* |
+| Will it keep running when I close the window? | The **Windows Service** light — green means yes |
 | Will it survive a reboot? | **Service** → *Install service*, then reboot and check |
 | Change a setting | **Settings**, **Vendor feed** or **Column mapping** — a running service adopts it on the next poll |
 | Alocity rejected something | **API console** → *Copy both for a support ticket* |

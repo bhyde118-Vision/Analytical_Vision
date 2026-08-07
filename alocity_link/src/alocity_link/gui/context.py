@@ -17,7 +17,7 @@ from ..config import customer_name, is_live, load_config, save_config, validate
 from ..history import History
 from ..logging_setup import get_logger
 from ..schema import get_value
-from .engine_bridge import EngineController, StatusMonitor
+from .engine_bridge import ConnectivityMonitor, EngineController, StatusMonitor
 
 logger = get_logger("gui.context")
 
@@ -37,6 +37,9 @@ class AppContext(QObject):
         self.controller = EngineController(config, self)
         self.monitor = StatusMonitor(
             int(get_value(config, "ui.refresh_interval_ms", 1000) or 1000), self
+        )
+        self.connections = ConnectivityMonitor(
+            config, int(get_value(config, "ui.connection_check_seconds", 300) or 0), self
         )
 
     # ------------------------------------------------------------------ config
@@ -64,6 +67,7 @@ class AppContext(QObject):
         self.config = load_config(self.config_path, validate_now=False)
         self.controller.set_config(self.config)
         self.monitor.set_interval(int(get_value(self.config, "ui.refresh_interval_ms", 1000) or 1000))
+        self.connections.set_config(self.config)
         self.config_changed.emit(self.config)
 
     def apply(self, config: dict[str, Any], *, persist: bool = True) -> None:
@@ -75,6 +79,7 @@ class AppContext(QObject):
             logger.info("Configuration saved to %s.", self.config_path)
         self.controller.set_config(config)
         self.monitor.set_interval(int(get_value(config, "ui.refresh_interval_ms", 1000) or 1000))
+        self.connections.set_config(config)
         self.config_changed.emit(config)
         if self.theme != previous_theme:
             self.theme_changed.emit(self.theme)

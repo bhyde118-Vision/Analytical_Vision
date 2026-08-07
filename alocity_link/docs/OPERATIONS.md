@@ -106,6 +106,8 @@ twice and nobody is skipped.
 
 | Task | How |
 | --- | --- |
+| Is anything down? | The three **connection lights** in the sidebar — vendor feed, Alocity, Windows Service — visible from every screen. Hover for the detail, click to go to the screen that can fix it. |
+| Will it keep syncing when the window is closed? | The **Windows Service** light. Green means the service is running and does not need the window open; grey means nothing will run once you close it. |
 | Is it running? | The **Dashboard** — engine state, and a live countdown to every scheduled moment. Or `sc.exe query AlocityLink`. Or `alocity-link status`. |
 | Has my list reached Alocity yet? | **Live transfer** — green is in and enrolled, amber is created and still enrolling, red needs attention, grey has not been transferred yet. Press "Include the waiting export" to see the residents still to come. |
 | How much longer will the backfill take? | **Live transfer** — the progress bar and finish time come from the running engine, so they are the same whether it runs in the application or as the service. |

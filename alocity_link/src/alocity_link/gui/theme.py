@@ -97,6 +97,10 @@ def stylesheet(theme: str = "dark") -> str:
         font-size: 11px;
         color: {c['text_muted']};
     }}
+    #LightLabel {{
+        font-size: 12px;
+        color: {c['text']};
+    }}
     QLabel#NavHeading {{
         color: {c['text_muted']};
         font-size: 10px;

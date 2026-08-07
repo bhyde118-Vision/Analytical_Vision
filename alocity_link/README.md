@@ -58,6 +58,14 @@ and the table shows what every other rate would be worth before anyone asks Aloc
 raise the limit. Changing the throttle takes effect on a running engine without
 re-authenticating, so it is safe to adjust mid-backfill.
 
+**Connection lights** — three dots in the sidebar, on every screen: the vendor feed, the
+Alocity API and the Windows Service. While something is running they are read from its
+heartbeat, which is free and is the state of the process actually doing the work; when
+nothing is running they are probed directly. They are never probed *while* something runs,
+because Alocity invalidates the previous access token whenever a new one is issued — a
+status light that broke a running backfill would be worse than no status light. Closing the
+window says which of the three cases you are in, rather than the same line every time.
+
 **Service** — is it installed, is it running, what process id, what start type, what
 recovery policy, and when did its heartbeat last land. Install, start, stop, restart and
 uninstall from here, with an elevation prompt when the application is not running as

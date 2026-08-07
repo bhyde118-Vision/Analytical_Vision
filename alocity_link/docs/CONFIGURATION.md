@@ -200,6 +200,7 @@ How the desktop application itself behaves. These never affect the service.
 | `ui.minimize_to_tray` | true / false | `true` | Minimize to the system tray (_applies immediately_) |
 | `ui.start_minimized` | true / false | `false` | Start minimized (_applies immediately_) |
 | `ui.confirm_live_writes` | true / false | `true` | Applies to manual actions: re-sending an invitation, issuing a credential, deleting. (**safety**, _applies immediately_) |
+| `ui.connection_check_seconds` | whole number (0–86400 seconds) | `300` | How often the vendor feed and Alocity lights are tested when nothing is running. While the service or the in-application engine is running, both lights come from its heartbeat instead and no test is made — Alocity invalidates the previous token whenever a new one is issued, so checking on a timer would break a running backfill. 0 turns automatic checking off; the Check now button still works. The service light is local and is always refreshed every few seconds. (_applies immediately_) |
 | `ui.refresh_interval_ms` | whole number (250–60000 ms) | `1000` | Dashboard refresh interval (_advanced_, _applies immediately_) |
 
 ## The complete shipped file
@@ -332,6 +333,7 @@ This is exactly what `config.example.json` contains — every key at its default
     "minimize_to_tray": true,
     "start_minimized": false,
     "confirm_live_writes": true,
+    "connection_check_seconds": 300,
     "refresh_interval_ms": 1000
   }
 }
@@ -341,7 +343,7 @@ This is exactly what `config.example.json` contains — every key at its default
 
 | To do this… | Change this |
 | --- | --- |
-| Go live | `execution_mode.mode` → `"live"` — a running service switches over on its next poll |
+| Go live | `execution_mode.mode` → `"live"`, then restart the service |
 | Switch from sample data to the real feed | `vendor_source.mode` → `"ftp"` / `"ftps"` / `"sftp"`, and fill in the `ftp` block |
 | Handle different column headers | `vendor_source.column_map` — no code change |
 | Change when residents are contacted | `enrollment_timing.selfie_invitation_time` and `mobile_credential_time` |

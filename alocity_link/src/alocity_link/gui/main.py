@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import APP_NAME, __version__, paths, runtime
+from .. import APP_NAME, __version__, connectivity, paths, runtime
 from ..config import load_config, save_config, write_example_config
 from ..errors import ConfigError
 from ..logging_setup import get_logger, setup_logging
@@ -43,7 +43,7 @@ from .pages.service import ServicePage
 from .pages.settings import SettingsPage
 from .pages.tools import ToolsPage
 from .theme import app_icon, base_font, logo_pixmap, stylesheet
-from .widgets import Banner
+from .widgets import Banner, StatusLight
 
 logger = get_logger("gui.main")
 
@@ -64,6 +64,14 @@ PAGES = (
 )
 
 
+#: Which screen each connection light opens — a red light you cannot act on is decoration.
+LIGHT_PAGE = {
+    connectivity.VENDOR: "Vendor feed",
+    connectivity.ALOCITY: "API console",
+    connectivity.SERVICE: "Service",
+}
+
+
 def page_index(title: str) -> int:
     """Where a page sits in the sidebar. Looked up by name so inserting one is safe."""
     for index, (_group, page_title, _page) in enumerate(PAGES):
@@ -77,6 +85,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.context = context
         self._pages: list[QWidget] = []
+        self._probes: dict[str, Any] = {}
         self._closing = False
 
         self.setWindowTitle(f"{APP_NAME} — {context.customer}")
@@ -121,6 +130,8 @@ class MainWindow(QMainWindow):
 
         context.notify.connect(self._show_toast)
         context.monitor.status.connect(self._on_status)
+        context.monitor.status.connect(context.connections.on_status)
+        context.connections.probed.connect(self._on_probe)
         context.config_changed.connect(self._on_config_changed)
         context.theme_changed.connect(self._apply_theme)
         context.controller.started.connect(lambda: self._show_toast("Engine started.", "success"))
@@ -182,6 +193,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(button)
 
         layout.addStretch(1)
+        layout.addWidget(self._build_lights())
 
         footer = QVBoxLayout()
         footer.setContentsMargins(16, 0, 16, 0)
@@ -195,6 +207,39 @@ class MainWindow(QMainWindow):
         footer.addWidget(version)
         layout.addLayout(footer)
         return sidebar
+
+    def _build_lights(self) -> QWidget:
+        """The three connection lights, on every screen rather than on one of them.
+
+        Vendor feed, Alocity and the Windows Service are the three things that can be
+        down, and the answer is wanted at a glance from wherever you happen to be — not
+        after navigating to a diagnostics page.
+        """
+        holder = QWidget()
+        holder.setObjectName("Transparent")
+        layout = QVBoxLayout(holder)
+        layout.setContentsMargins(16, 8, 14, 8)
+        layout.setSpacing(2)
+
+        heading = QLabel("CONNECTIONS")
+        heading.setObjectName("NavHeading")
+        layout.addWidget(heading)
+
+        theme = self.context.theme
+        self.lights = {
+            connectivity.VENDOR: StatusLight("Vendor feed", theme),
+            connectivity.ALOCITY: StatusLight("Alocity API", theme),
+            connectivity.SERVICE: StatusLight("Windows Service", theme),
+        }
+        for name, light in self.lights.items():
+            light.clicked.connect(lambda _checked=False, target=name: self._select_page(page_index(LIGHT_PAGE[target])))
+            layout.addWidget(light)
+
+        self.button_check = QPushButton("Check now")
+        self.button_check.setObjectName("NavButton")
+        self.button_check.clicked.connect(self._check_connections)
+        layout.addWidget(self.button_check)
+        return holder
 
     def _build_header(self) -> QWidget:
         header = QFrame()
@@ -341,6 +386,16 @@ class MainWindow(QMainWindow):
         self.context.controller.start(loop=True)
         self._refresh_chrome()
 
+    def _on_probe(self, probe) -> None:
+        self._probes[probe.name] = probe
+        light = self.lights.get(probe.name)
+        if light is not None:
+            light.set_probe(probe)
+
+    def _check_connections(self) -> None:
+        self.context.connections.check_now()
+        self._show_toast("Checking the vendor feed, Alocity and the service…", "info")
+
     def _show_toast(self, message: str, level: str = "info") -> None:
         self.toast.set_text(message, level)
         self._toast_timer.start(9000 if level in ("danger", "warning") else 5000)
@@ -349,6 +404,8 @@ class MainWindow(QMainWindow):
         application = QApplication.instance()
         if application is not None:
             application.setStyleSheet(stylesheet(theme))
+        for light in self.lights.values():
+            light.set_theme(theme)
         for page in self._pages:
             if hasattr(page, "refresh_static"):
                 page.refresh_static()
@@ -362,17 +419,39 @@ class MainWindow(QMainWindow):
         self._closing = True
         self.close()
 
+    def _closing_message(self) -> tuple[str, "QSystemTrayIcon.MessageIcon"]:
+        """What closing the window actually means for syncing.
+
+        "Still running in the tray" is only reassuring if something is still syncing. When
+        nothing is — no service installed, no engine running — that is exactly the moment
+        to say so, rather than leaving a property to discover it a day later.
+        """
+        service = self._probes.get(connectivity.SERVICE)
+        if service is not None and service.state == connectivity.OK:
+            return (
+                "Closed to the tray. The Windows Service keeps syncing — it does not need "
+                "this window open.",
+                QSystemTrayIcon.Information,
+            )
+        if self.context.controller.running:
+            return (
+                "Closed to the tray. The engine is still running inside this application, "
+                "so it stops if you quit. Install the Windows Service to survive a logout.",
+                QSystemTrayIcon.Warning,
+            )
+        return (
+            "Closed to the tray — but nothing is syncing. No Windows Service is running "
+            "and the engine is stopped. Install the service from the Service screen.",
+            QSystemTrayIcon.Warning,
+        )
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt contract
         minimize = bool(get_value(self.context.config, "ui.minimize_to_tray", True))
         if not self._closing and minimize and self.tray is not None:
             event.ignore()
             self.hide()
-            self.tray.showMessage(
-                APP_NAME,
-                "Still running in the tray. Right-click the icon to quit.",
-                QSystemTrayIcon.Information,
-                4000,
-            )
+            message, level = self._closing_message()
+            self.tray.showMessage(APP_NAME, message, level, 6000)
             return
 
         if self.context.controller.running:
@@ -388,6 +467,7 @@ class MainWindow(QMainWindow):
             self.context.controller.stop()
 
         self.context.monitor.stop()
+        self.context.connections.stop()
         if self.tray is not None:
             self.tray.hide()
         event.accept()
@@ -435,6 +515,7 @@ def launch(argv: list[str] | None = None) -> int:
         application.aboutToQuit.connect(status_server.stop)
 
     context.monitor.start()
+    context.connections.start()
 
     if bool(get_value(config, "ui.start_minimized", False)) and window.tray is not None:
         window.hide()

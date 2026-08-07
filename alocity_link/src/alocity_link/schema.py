@@ -1107,6 +1107,25 @@ SECTIONS: tuple[Section, ...] = (
                 danger=True,
             ),
             Field(
+                path="ui.connection_check_seconds",
+                label="Check the connections every",
+                kind=INTEGER,
+                default=300,
+                minimum=0,
+                maximum=86400,
+                unit="seconds",
+                help=(
+                    "How often the vendor feed and Alocity lights are tested when nothing is "
+                    "running. While the service or the in-application engine is running, both "
+                    "lights come from its heartbeat instead and no test is made — Alocity "
+                    "invalidates the previous token whenever a new one is issued, so checking "
+                    "on a timer would break a running backfill. 0 turns automatic checking "
+                    "off; the Check now button still works. The service light is local and is "
+                    "always refreshed every few seconds."
+                ),
+                restart_required=False,
+            ),
+            Field(
                 path="ui.refresh_interval_ms",
                 label="Dashboard refresh interval",
                 kind=INTEGER,

@@ -417,6 +417,7 @@ def main() -> int:
         window.resize(*WINDOW)
         window.show()
         context.monitor.start()          # the heartbeat and the event journal
+        context.connections.start()      # the three connection lights
         settle(app, 400)                 # long enough for the journal's slower poll
 
         print("Screens:")
