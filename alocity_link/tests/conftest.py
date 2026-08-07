@@ -51,6 +51,12 @@ def config(home: Path) -> dict:
 
 
 @pytest.fixture
+def sample_csv() -> str:
+    """The sample export as text, so tests never import each other's modules."""
+    return SAMPLE_CSV
+
+
+@pytest.fixture
 def export_file(home: Path) -> Path:
     target = home / "sample_data" / "WI_EXPORT_20260806.csv"
     target.write_text(SAMPLE_CSV, encoding="utf-8")

@@ -13,7 +13,6 @@ from alocity_link.vendor_source import (
     parse_export,
     source_from_config,
 )
-from tests.conftest import SAMPLE_CSV
 
 
 # ------------------------------------------------------------------ normalization
@@ -70,8 +69,8 @@ def test_member_number_rejects_values_outside_the_pattern():
 
 # ------------------------------------------------------------------------ parsing
 
-def test_parse_produces_clean_records(config):
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+def test_parse_produces_clean_records(config, sample_csv):
+    result = parse_export(sample_csv, config, filename="export.csv")
 
     assert [record.email for record in result.records] == [
         "jane.doe@example.com",
@@ -82,8 +81,8 @@ def test_parse_produces_clean_records(config):
     assert result.records[2].email == "sofia.alvarez@example.com"  # lower-cased
 
 
-def test_parse_sets_aside_unusable_rows_with_reasons(config):
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+def test_parse_sets_aside_unusable_rows_with_reasons(config, sample_csv):
+    result = parse_export(sample_csv, config, filename="export.csv")
     reasons = {row.row_number: row.reason for row in result.skipped}
 
     assert reasons[5] == "no email address"
@@ -91,8 +90,8 @@ def test_parse_sets_aside_unusable_rows_with_reasons(config):
     assert "phone number is not usable" in reasons[7]
 
 
-def test_a_single_bad_row_never_stops_the_file(config):
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+def test_a_single_bad_row_never_stops_the_file(config, sample_csv):
+    result = parse_export(sample_csv, config, filename="export.csv")
     assert len(result.records) == 3
     assert len(result.skipped) == 3
 
@@ -140,9 +139,9 @@ def test_column_map_is_case_insensitive(config):
     assert len(parse_export(csv_text, config, filename="case.csv").records) == 1
 
 
-def test_unmapped_columns_are_discarded(config):
+def test_unmapped_columns_are_discarded(config, sample_csv):
     """Everything else in the export, including the alternate phone, goes no further."""
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+    result = parse_export(sample_csv, config, filename="export.csv")
     record = result.records[0]
     assert record.phone == "+19548932884"           # not the alt.phone value
     assert not hasattr(record, "alt_phone")
@@ -150,27 +149,27 @@ def test_unmapped_columns_are_discarded(config):
     assert set(body) == {"email", "firstName", "lastName", "phoneNumber", "localeISO2"}
 
 
-def test_member_number_is_read_only_when_enabled(config):
+def test_member_number_is_read_only_when_enabled(config, sample_csv):
     set_value(config, "member_number.enabled", True)
     config["vendor_source"]["column_map"]["member#"] = "member_number"
 
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+    result = parse_export(sample_csv, config, filename="export.csv")
     assert result.records[0].member_number == "052634"
     assert result.records[1].member_number == "052634A"
 
 
-def test_member_number_reaches_create_user_only_when_a_field_is_named(config):
+def test_member_number_reaches_create_user_only_when_a_field_is_named(config, sample_csv):
     set_value(config, "member_number.enabled", True)
     config["vendor_source"]["column_map"]["member#"] = "member_number"
-    record = parse_export(SAMPLE_CSV, config, filename="export.csv").records[0]
+    record = parse_export(sample_csv, config, filename="export.csv").records[0]
 
     assert "externalId" not in record.to_create_user_body()
     assert record.to_create_user_body(member_field="externalId")["externalId"] == "052634"
 
 
-def test_phone_can_be_made_optional(config):
+def test_phone_can_be_made_optional(config, sample_csv):
     set_value(config, "vendor_source.require_phone", False)
-    result = parse_export(SAMPLE_CSV, config, filename="export.csv")
+    result = parse_export(sample_csv, config, filename="export.csv")
     assert any(record.email == "hans.weber@example.com" for record in result.records)
 
 
@@ -181,9 +180,9 @@ def test_empty_file_is_rejected(config):
 
 # ------------------------------------------------------------------- local folder
 
-def test_local_folder_lists_matching_files_newest_first(config, export_file, home):
+def test_local_folder_lists_matching_files_newest_first(config, export_file, home, sample_csv):
     older = home / "sample_data" / "WI_EXPORT_20260805.csv"
-    older.write_text(SAMPLE_CSV, encoding="utf-8")
+    older.write_text(sample_csv, encoding="utf-8")
     import os
     import time
 
