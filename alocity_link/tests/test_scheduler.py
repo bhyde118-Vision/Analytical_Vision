@@ -269,3 +269,63 @@ def test_the_loop_stops_promptly_when_asked(wired):
         stop.set()
         thread.join(timeout=15)
         assert not thread.is_alive()
+
+
+# --------------------------------------------------------- progress and the ETA feed
+
+def test_progress_is_reported_as_the_run_goes(wired):
+    """The live view reads this, and so does the Windows Service's heartbeat file."""
+    seen: list[tuple[str, int, int]] = []
+    engine = Engine(wired, dry_run=False, runner="test", publish_status=False)
+    with engine:
+        engine.provisioner._on_progress = lambda *args: seen.append(args)
+        engine.run_cycle(trigger="test")
+
+    phases = [phase for phase, _done, _total in seen]
+    assert "creating" in phases
+    assert seen[-1][1] == seen[-1][2]          # the last report is complete
+
+
+def test_an_idle_engine_publishes_no_progress(wired):
+    """A finished run must not leave the bar sitting at 100% for the rest of the day."""
+    engine = Engine(wired, dry_run=False, runner="test", publish_status=False)
+    with engine:
+        engine.run_cycle(trigger="test")
+        progress = engine.status()["progress"]
+
+    assert progress["phase"] == "idle"
+    assert progress["total"] == 0
+    assert progress["eta_seconds"] == 0.0
+
+
+def test_the_status_carries_an_eta_while_a_run_is_under_way(wired):
+    engine = Engine(wired, dry_run=False, runner="test", publish_status=False)
+    with engine:
+        engine._on_progress("creating", 100, 4500)
+        progress = engine.status()["progress"]
+
+    # 4,400 left at two calls each, 100 a minute: 88 minutes.
+    assert progress["eta_seconds"] == pytest.approx(5280.0)
+    assert progress["done"] == 100
+
+
+def test_a_sweep_eta_counts_one_call_per_resident(wired):
+    engine = Engine(wired, dry_run=False, runner="test", publish_status=False)
+    with engine:
+        engine._on_progress("inviting", 0, 4500)
+        assert engine.status()["progress"]["eta_seconds"] == pytest.approx(2700.0)
+
+
+def test_changing_only_the_throttle_does_not_re_authenticate(wired):
+    """A new token invalidates the old one, so a mid-backfill re-auth is not acceptable."""
+    engine = Engine(wired, dry_run=True, runner="test", publish_status=False)
+    with engine:
+        token = engine.client.token
+        set_value(engine.config, "alocity_api.max_requests_per_minute", 250)
+        engine._apply_config(
+            engine.config,
+            [("alocity_api.max_requests_per_minute", 100, 250)],
+        )
+
+        assert engine.client.token == token
+        assert engine.client.limiter.max_per_minute == 250

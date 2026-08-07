@@ -62,11 +62,53 @@ receives a duplicate invitation.
 
 ---
 
+## How long a transfer takes
+
+The arithmetic is short enough to do in your head, which is why the **Live transfer** screen
+shows it rather than a spinner.
+
+Creating one resident costs **two Alocity calls** — create the user, then associate them
+with the access group. A sweep costs one call per resident. The account is rate limited, at
+a documented **100 requests a minute**, and the client obeys that limit rather than being
+throttled by Alocity.
+
+| Residents | Alocity calls | At 100 / min | At 200 / min | At 300 / min |
+| --- | --- | --- | --- | --- |
+| 500 | 1,000 | 10 minutes | 5 minutes | 3 minutes |
+| 1,000 | 2,000 | 20 minutes | 10 minutes | 7 minutes |
+| 4,500 | 9,000 | 90 minutes | 45 minutes | 30 minutes |
+
+So a full Williams Island backfill is about an hour and a half at the default limit. That is
+the *ceiling*: once a run is under way the screen also measures the rate actually being
+achieved, and quotes the slower of the two — a slow afternoon at Alocity makes the estimate
+longer, never shorter.
+
+### Changing the throttle
+
+`alocity_api.max_requests_per_minute`, on **Live transfer** or in **Settings**. Raising it
+only helps if **Alocity has agreed to a higher limit for this account** — the client simply
+obeys whatever number is configured, and a limit set above what Alocity allows produces 429
+responses and a slower run, not a faster one.
+
+Changing only the throttle is applied to a running engine in place, without acquiring a new
+access token. That matters because **a new token invalidates the old one**: a re-authentication
+part-way through a backfill would abandon the run. Any other API setting does rebuild the
+client, so change those between runs.
+
+A backfill interrupted for any reason — a stop, a restart, a power cut — resumes where it
+left off. The export is not marked as processed until it has been worked through in full,
+and every resident already created is remembered in the state file, so nobody is created
+twice and nobody is skipped.
+
+---
+
 ## Checking on it
 
 | Task | How |
 | --- | --- |
 | Is it running? | The **Dashboard** — engine state, and a live countdown to every scheduled moment. Or `sc.exe query AlocityLink`. Or `alocity-link status`. |
+| Has my list reached Alocity yet? | **Live transfer** — green is in and enrolled, amber is created and still enrolling, red needs attention, grey has not been transferred yet. Press "Include the waiting export" to see the residents still to come. |
+| How much longer will the backfill take? | **Live transfer** — the progress bar and finish time come from the running engine, so they are the same whether it runs in the application or as the service. |
 | What has it been doing? | The **Service** tab timeline, or `logs\alocity_link.log`. Every cycle writes a summary line. |
 | When did the invitations go out? | The **Service** tab timeline names every resident and the exact moment. |
 | Who is still pending? | **Residents**, filtered to "Awaiting a selfie invitation" or "Awaiting a mobile credential". |

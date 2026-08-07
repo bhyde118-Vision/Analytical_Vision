@@ -36,6 +36,7 @@ from .provisioning import Provisioner
 from .reconciliation import deletion_anomalies, reconcile, summarize
 from .schema import get_value
 from .state_store import StateStore, managed_summary
+from .transfer import RateTracker, estimate_transfer
 from .vendor_source import VendorFile, VendorSource, parse_export, source_from_config
 
 logger = get_logger("scheduler")
@@ -148,6 +149,8 @@ class Engine:
         )
         self._config_mtime = config_mtime(self.config_path)
         self._sweeps_today = {"invitations": 0, "credentials": 0, "day": ""}
+        self._progress: dict[str, Any] = {"phase": "idle", "done": 0, "total": 0}
+        self._rate = RateTracker()
         self._reload_count = 0
         self._last_reload_at: datetime | None = None
         self._last_reload_summary: str | None = None
@@ -193,7 +196,8 @@ class Engine:
             raise
 
         self.provisioner = Provisioner(
-            self.client, self.state, self.config, dry_run=self.dry_run, emit=self._on_provisioner_event
+            self.client, self.state, self.config, dry_run=self.dry_run,
+            emit=self._on_provisioner_event, on_progress=self._on_progress,
         )
         self.source = source_from_config(self.config)
         self._set_state(runtime.STATE_IDLE, "idle")
@@ -635,7 +639,12 @@ class Engine:
 
         self.notifier = Notifier(candidate)
 
-        if touched("alocity_api."):
+        rate_only = changed_paths and changed_paths <= {"alocity_api.max_requests_per_minute"}
+        if rate_only and self.client is not None:
+            new_rate = int(get_value(candidate, "alocity_api.max_requests_per_minute", 100) or 100)
+            self.client.limiter.max_per_minute = max(1, new_rate)
+            logger.info("Throttle changed to %d request(s) per minute.", new_rate)
+        elif touched("alocity_api."):
             logger.info("Alocity settings changed — reconnecting.")
             self.client = client_from_config(candidate)
             try:
@@ -653,6 +662,7 @@ class Engine:
             self.provisioner = Provisioner(
                 self.client, self.state, candidate,
                 dry_run=self.dry_run, emit=self._on_provisioner_event,
+                on_progress=self._on_progress,
             )
 
         self._reload_count += 1
@@ -884,6 +894,16 @@ class Engine:
                 "watching": True,
             },
             "next": self.next_events(),
+            "progress": {
+                **self._progress,
+                "observed_calls_per_minute": self._rate.calls_per_minute,
+                "eta_seconds": estimate_transfer(
+                    max(0, int(self._progress.get("total", 0)) - int(self._progress.get("done", 0))),
+                    int(get_value(self.config, "alocity_api.max_requests_per_minute", 100) or 100),
+                    observed_calls_per_minute=self._rate.calls_per_minute,
+                    calls_per_resident=2 if self._progress.get("phase") == "creating" else 1,
+                ).seconds_remaining if self._progress.get("total") else 0.0,
+            },
             "sweeps_today": {
                 "invitations_sent": self._sweeps_today["invitations"],
                 "credentials_issued": self._sweeps_today["credentials"],
@@ -911,9 +931,21 @@ class Engine:
             },
         }
 
+    def _on_progress(self, phase: str, done: int, total: int) -> None:
+        """Publish how far through a long run we are, for anything watching."""
+        self._progress = {"phase": phase, "done": done, "total": total}
+        if self.client is not None:
+            self._rate.observe(self.client.request_count)
+        self._write_status()
+
     def _set_state(self, state: str, activity: str) -> None:
         self._state_name = state
         self._activity = activity
+        if state == runtime.STATE_IDLE:
+            # Nothing is in flight, so nothing should still be showing a progress bar at
+            # 100% and an ETA of zero. Idle means idle.
+            self._progress = {"phase": "idle", "done": 0, "total": 0}
+            self._rate.reset()
         self._write_status()
 
     def _write_status(self) -> None:

@@ -28,6 +28,7 @@ vendor export ──▶ vendor_source ──▶ reconciliation ──▶ provisi
 | `state_store.py` | The memory that survives a restart, plus the exclusive lock that stops two instances. |
 | `scheduler.py` | The conductor: one cycle, and the persistent loop with its independent schedules. |
 | `runtime.py` | The heartbeat file — how anything outside the process sees what the engine is doing. |
+| `transfer.py` | Pure arithmetic: how many Alocity calls are left, how fast they are going, and when the run will finish. |
 | `history.py` | Run history and the per-resident audit trail (SQLite). |
 | `notifications.py` | Webhook and SMTP alerting, and the daily digest. |
 | `status_server.py` | `/health`, `/status`, `/metrics` on localhost. |
@@ -119,6 +120,8 @@ account, and each runs against a throwaway installation root, so nothing can rea
 | `test_credentials.py` | Every credential layout, and what the QR encodes |
 | `test_daily_delivery.py` | The daily-file watch, including the clock-moved-backwards case |
 | `test_gui_pages.py` | The column-mapping and vendor-feed screens |
+| `test_transfer.py` | The ETA arithmetic: the rate-limit ceiling, the observed rate, the throughput tracker |
+| `test_live_page.py` | The live transfer screen: the four colours, the throttle, the ETA |
 | `test_setup_wizard.py` | Column-map suggestion, and every wizard step |
 | `test_gui.py` | Every screen builds; the settings form round-trips every schema field |
 

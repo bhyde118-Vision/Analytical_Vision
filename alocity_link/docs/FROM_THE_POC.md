@@ -39,7 +39,7 @@ These were proven live and are reproduced exactly:
 
 | | |
 | --- | --- |
-| **Desktop application** | Ten screens in three groups — Operate (dashboard with live countdown clocks, service, residents), Set up (vendor feed, column mapping, settings) and Diagnose (logs, API console, tools, about). |
+| **Desktop application** | Eleven screens in three groups — Operate (dashboard with live countdown clocks, live transfer, service, residents), Set up (vendor feed, column mapping, settings) and Diagnose (logs, API console, tools, about). |
 | **Column mapping screen** | The real columns from the real file, in plain English — *surname* is the Last name — with sample values beside each and a preview of exactly what Alocity would receive. A wrong column map is the one mistake that produces a service which runs perfectly and creates nobody. |
 | **Vendor feed screen** | The FTP/FTPS/SFTP connection, a test button, the remote listing with the next file marked, and "did today's file arrive?". |
 | **Setup wizard** | Opens itself on a first run; tests each connection from the step that configures it, and proposes the column mapping from the export's real headers. Always finishes in dry-run mode. |

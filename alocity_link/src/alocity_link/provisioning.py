@@ -64,12 +64,15 @@ class Provisioner:
         *,
         dry_run: bool = True,
         emit: EventSink | None = None,
+        on_progress: Callable[[str, int, int], None] | None = None,
     ) -> None:
         self.client = client
         self.state = state
         self.config = config
         self.dry_run = dry_run
         self._emit = emit
+        #: ``(phase, done, total)`` after every resident, so a long run is watchable.
+        self._on_progress = on_progress
         self._group_id: str | None = None
         #: False when the last provisioning run was cut short by a stop request.
         self.last_run_completed = True
@@ -81,6 +84,13 @@ class Provisioner:
                 self._emit(kind, message, fields)
             except Exception:  # pragma: no cover - a listener must never break a cycle
                 logger.debug("Event sink raised; ignoring.", exc_info=True)
+
+    def progress(self, phase: str, done: int, total: int) -> None:
+        if self._on_progress:
+            try:
+                self._on_progress(phase, done, total)
+            except Exception:  # pragma: no cover - reporting must never break a run
+                logger.debug("Progress sink raised; ignoring.", exc_info=True)
 
     @property
     def prefix(self) -> str:
@@ -165,6 +175,7 @@ class Provisioner:
                 break
 
             _log_progress("Residents", index, len(selected))
+            self.progress("creating", index - 1, len(selected))
             try:
                 created += self._create_one(record, group_id, locale, member_field)
             except ApiError as exc:
@@ -177,6 +188,7 @@ class Provisioner:
                 errors.append(message)
                 logger.exception("Unexpected failure provisioning %s", record.email)
 
+        self.progress("creating", created, len(selected))
         return created, errors
 
     def _create_one(
@@ -267,6 +279,7 @@ class Provisioner:
                 )
                 break
             _log_progress("Invitations", index, len(pending))
+            self.progress("inviting", index - 1, len(pending))
             try:
                 if self._send_selfie(user):
                     sent += 1
@@ -284,6 +297,7 @@ class Provisioner:
                 errors.append(f"{user.email}: {exc}")
                 logger.exception("Unexpected failure sending the selfie invitation to %s", user.email)
 
+        self.progress("inviting", sent, len(pending))
         return SweepResult(sent=sent, errors=errors, completed=completed)
 
     def _send_selfie(self, user: ManagedUser) -> bool:
@@ -335,6 +349,7 @@ class Provisioner:
                 )
                 break
             _log_progress("Credentials", index, len(pending))
+            self.progress("crediting", index - 1, len(pending))
             try:
                 if self._issue_credential(user):
                     issued += 1
@@ -372,6 +387,7 @@ class Provisioner:
                 errors.append(f"{user.email}: {exc}")
                 logger.exception("Unexpected failure issuing a mobile credential to %s", user.email)
 
+        self.progress("crediting", issued, len(pending))
         return SweepResult(sent=issued, errors=errors, completed=completed)
 
     def _issue_credential(self, user: ManagedUser) -> bool:

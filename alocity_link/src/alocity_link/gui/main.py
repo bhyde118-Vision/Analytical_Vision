@@ -35,6 +35,7 @@ from .pages.about import AboutPage
 from .pages.api_console import ApiConsolePage
 from .pages.dashboard import DashboardPage
 from .pages.feed import FeedPage
+from .pages.live import LivePage
 from .pages.logs import LogsPage
 from .pages.mapping import MappingPage
 from .pages.residents import ResidentsPage
@@ -46,10 +47,11 @@ from .widgets import Banner
 
 logger = get_logger("gui.main")
 
-#: ``(group, title, page class)`` — the group headings are what keep nine screens
+#: ``(group, title, page class)`` — the group headings are what keep eleven screens
 #: navigable: what is it doing, how is it set up, and what do I look at when it is wrong.
 PAGES = (
     ("Operate", "Dashboard", DashboardPage),
+    ("Operate", "Live transfer", LivePage),
     ("Operate", "Service", ServicePage),
     ("Operate", "Residents", ResidentsPage),
     ("Set up", "Vendor feed", FeedPage),
@@ -60,6 +62,14 @@ PAGES = (
     ("Diagnose", "Tools", ToolsPage),
     ("Diagnose", "About", AboutPage),
 )
+
+
+def page_index(title: str) -> int:
+    """Where a page sits in the sidebar. Looked up by name so inserting one is safe."""
+    for index, (_group, page_title, _page) in enumerate(PAGES):
+        if page_title == title:
+            return index
+    return 0
 
 
 class MainWindow(QMainWindow):
@@ -318,7 +328,7 @@ class MainWindow(QMainWindow):
                 self, "Configuration is not usable",
                 "\n".join(f"• {issue.path}: {issue.message}" for issue in errors),
             )
-            self._select_page(3)
+            self._select_page(page_index("Settings"))
             return
 
         if self.context.live and QMessageBox.question(

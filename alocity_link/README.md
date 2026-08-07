@@ -30,6 +30,8 @@ there is no build step and no dependency resolution there.
 
 ![Dashboard](docs/screenshots/01-dashboard.png)
 
+![Live transfer](docs/screenshots/17-live-transfer.png)
+
 ## The desktop application
 
 **Setup wizard** — opens by itself on a first run, and is reachable from the header at any
@@ -44,6 +46,17 @@ countdown to every scheduled moment: the next file poll, the selfie sweep, the c
 sweep, the scheduled cycle and the daily digest. Plus the last cycle in full, a thirty-day
 activity chart, and a live event feed. Manual buttons run a preview (which never writes), a
 cycle, either sweep, or a connection test.
+
+**Live transfer** — the screen to watch during a rollout. One colour per resident: green
+is in Alocity and fully enrolled, amber is created but still waiting on an invitation or a
+credential, red needs attention with the reason on the row, grey is in today's export and
+not transferred yet. Above the list, a progress bar and an estimated finish time taken from
+the running engine — the same numbers whether it runs in the application or as the Windows
+Service. Beside it, the **throttle**: provisioning one resident costs two Alocity calls, so
+at the documented 100 requests a minute a 4,500-resident backfill is about ninety minutes,
+and the table shows what every other rate would be worth before anyone asks Alocity to
+raise the limit. Changing the throttle takes effect on a running engine without
+re-authenticating, so it is safe to adjust mid-backfill.
 
 **Service** — is it installed, is it running, what process id, what start type, what
 recovery policy, and when did its heartbeat last land. Install, start, stop, restart and
