@@ -1,0 +1,13 @@
+member#,surname,given name,phone,alt.phone,email addr
+052634,Doe,Jane,954-893-2884,305-555-0110,jane.doe@example.com
+052634A,Doe,Michael,(954) 893-2885,,michael.doe@example.com
+075235,Alvarez,Sofia,9545550143,954-555-0199,sofia.alvarez@example.com
+075236,Chen,Wei,+1 954 555 0177,,wei.chen@example.com
+075237,Okafor,Ada,954.555.0164 x204,,ada.okafor@example.com
+075238,Bergstrom,Lars,19545550152,,lars.bergstrom@example.com
+075239,Rossi,Giulia,954-555-0188,,GIULIA.ROSSI@example.com
+075240,Nakamura,Kenji,954-555-0133,,kenji.nakamura@example.com
+075241,Silva,Mateus,954-555-0122,,
+075242,,Priya,954-555-0111,,priya@example.com
+075243,Weber,Hans,555-0100,,hans.weber@example.com
+075244,Dubois,Camille,954-555-0176,,camille.dubois@example.com

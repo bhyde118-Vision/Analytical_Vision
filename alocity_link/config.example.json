@@ -1,0 +1,128 @@
+{
+  "customer": "Williams Island",
+  "site_reference": "",
+  "execution_mode": {
+    "mode": "dry_run",
+    "run_once": false,
+    "max_new_users_per_cycle": 0
+  },
+  "run_mode": "automatic",
+  "scheduled_time": "02:00",
+  "timezone": "America/New_York",
+  "vendor_source": {
+    "mode": "local_folder",
+    "local_folder": "./sample_data",
+    "ftp": {
+      "host": "",
+      "port": 21,
+      "username": "",
+      "password": "",
+      "watch_folder": "/incoming",
+      "passive": true,
+      "private_key_path": ""
+    },
+    "file_pattern": "*.csv",
+    "expected_daily_by": "",
+    "poll_interval_seconds": 60,
+    "encoding": "utf-8-sig",
+    "delimiter": "auto",
+    "default_country_code": "1",
+    "require_phone": true,
+    "locale_iso2": "en",
+    "archive_processed_files": false,
+    "column_map": {
+      "given name": "first_name",
+      "surname": "last_name",
+      "email addr": "email",
+      "phone": "phone"
+    }
+  },
+  "alocity_api": {
+    "base_url": "https://api.alocity.com/v1/integration-management",
+    "access_key": "REPLACE_ME",
+    "max_requests_per_minute": 100,
+    "timeout_seconds": 30,
+    "max_retries": 3,
+    "page_size": 200,
+    "verify_tls": true,
+    "reconnect_on_startup": true
+  },
+  "group_assignment": {
+    "default_group_id": "",
+    "default_group_name": "WI MEMBERS",
+    "fail_cycle_if_group_missing": true
+  },
+  "enrollment_timing": {
+    "selfie_invitation_time": "08:10",
+    "mobile_credential_time": "08:15",
+    "selfie_invitation_valid_days": 7,
+    "send_selfie_by_email": true,
+    "send_selfie_by_text": true,
+    "enroll_immediately": false,
+    "quiet_hours_start": "21:00",
+    "quiet_hours_end": "07:30",
+    "max_sweep_failures_before_alert": 3
+  },
+  "user_lifecycle": {
+    "enable_delete_user": false,
+    "only_delete_managed_users": true,
+    "max_deletions_per_cycle": 25,
+    "abort_deletion_above_percent": 10,
+    "minimum_vendor_rows": 1
+  },
+  "member_number": {
+    "enabled": false,
+    "pattern": "^\\d{6}[A-Z]?$",
+    "pad_to_length": 6,
+    "send_to_alocity_field": "",
+    "credential_bits": 36,
+    "card_number_mode": "digits_with_suffix",
+    "facility_code": "",
+    "facility_bits": 8,
+    "qr_payload": "member_number",
+    "qr_payload_template": "{member}",
+    "qr_output_folder": "./exports/qr"
+  },
+  "notifications": {
+    "enabled": false,
+    "alert_on_cycle_failure": true,
+    "alert_on_auth_failure": true,
+    "alert_on_no_file_hours": 36,
+    "daily_digest_time": "09:00",
+    "send_daily_digest": false,
+    "webhook_url": "",
+    "smtp": {
+      "host": "",
+      "port": 587,
+      "use_tls": true,
+      "username": "",
+      "password": "",
+      "from_address": "",
+      "recipients": []
+    }
+  },
+  "status_server": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8787,
+    "token": ""
+  },
+  "logging": {
+    "level": "INFO",
+    "log_folder": "./logs",
+    "max_bytes": 5242880,
+    "backup_count": 5,
+    "redact_emails": false
+  },
+  "history": {
+    "retention_days": 365
+  },
+  "state_file": "./state/state.json",
+  "ui": {
+    "theme": "dark",
+    "minimize_to_tray": true,
+    "start_minimized": false,
+    "confirm_live_writes": true,
+    "refresh_interval_ms": 1000
+  }
+}

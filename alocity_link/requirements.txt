@@ -1,0 +1,22 @@
+# Alocity Link — runtime dependencies
+#
+# Windows deployment carries these inside the packaged folder; nothing is installed
+# system-wide on the customer's machine.
+
+requests==2.32.3
+python-dateutil==2.9.0.post0
+
+# Windows ships no IANA time zone database, so zoneinfo cannot resolve
+# "America/New_York" without this. Every schedule in the product is evaluated in the
+# configured zone, so its absence does not fail loudly — it silently runs the 08:10 sweep
+# on UTC, which is 04:10 in Florida.
+tzdata==2024.1; sys_platform == "win32"
+qrcode==7.4.2
+Pillow==10.4.0
+paramiko==3.4.1
+
+# Desktop application
+PySide6==6.7.2
+
+# Windows Service wrapper (installs only on Windows)
+pywin32==306; sys_platform == "win32"

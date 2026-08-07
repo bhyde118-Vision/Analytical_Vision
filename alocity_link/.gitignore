@@ -1,0 +1,34 @@
+# Alocity Link — local and generated files
+
+# The real configuration holds the Alocity access key and the vendor FTP credentials.
+# config.example.json is committed; config.json never is.
+config.json
+config_backups/
+
+# Runtime state, logs and exports belong to an installation, not to the repository.
+state/
+logs/
+exports/
+*.log
+
+# Build output
+dist/
+build/pyi/
+.buildvenv/
+*.spec.bak
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.venv/
+venv/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+.DS_Store
