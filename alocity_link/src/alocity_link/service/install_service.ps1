@@ -46,8 +46,14 @@ function Resolve-InstallRoot {
 function Resolve-ServiceBinary {
     param([string]$Root)
 
-    $packaged = Join-Path $Root 'AlocityLinkService.exe'
-    if (Test-Path $packaged) { return "`"$packaged`"" }
+    # One binary does all three jobs; --service is what tells it to be the service body.
+    $packaged = Join-Path $Root 'AlocityLink.exe'
+    if (Test-Path $packaged) { return "`"$packaged`" --service" }
+
+    # Builds before the single-executable change shipped a separate service binary. An
+    # installation upgraded in place may still have one, and it still works.
+    $legacy = Join-Path $Root 'AlocityLinkService.exe'
+    if (Test-Path $legacy) { return "`"$legacy`"" }
 
     $embedded = Join-Path $Root 'python\python.exe'
     if (Test-Path $embedded) {
@@ -59,7 +65,7 @@ function Resolve-ServiceBinary {
         return "`"$($python.Source)`" -m alocity_link.service.windows_service"
     }
 
-    throw "Could not find AlocityLinkService.exe, a bundled python\python.exe, or python.exe on PATH under $Root."
+    throw "Could not find AlocityLink.exe, a bundled python\python.exe, or python.exe on PATH under $Root."
 }
 
 Assert-Administrator
@@ -107,7 +113,7 @@ if (-not $NoStart) {
     $service = Get-Service -Name $ServiceName
     Write-Host "  $ServiceName is $($service.Status)."
     if ($service.Status -ne 'Running') {
-        Write-Warning "The service did not reach Running. Run '.\alocity-link.exe --once --dry-run' in a console to see the configuration error directly."
+        Write-Warning "The service did not reach Running. Run '.\AlocityLink.exe --once --dry-run' in a console to see the configuration error directly."
     }
 }
 

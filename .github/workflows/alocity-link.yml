@@ -97,24 +97,24 @@ jobs:
           Copy-Item docs $out -Recurse -Force
           New-Item -ItemType Directory -Path "$out/service" -Force | Out-Null
           Copy-Item src/alocity_link/service/*.ps1 "$out/service" -Force
-          Copy-Item run.bat, gui.bat, api_tester.bat $out -Force
+          Copy-Item AlocityLink.bat $out -Force
           New-Item -ItemType Directory -Path "$out/branding" -Force | Out-Null
           Set-Content "$out/branding/PUT_OFFICIAL_ICON_HERE.txt" `
             "Drop alocity.ico (or alocity.png) here and it replaces the generated mark at next launch."
 
       - name: Smoke-test the packaged executable
-        run: ./dist/AlocityLink/alocity-link.exe --version
+        run: ./dist/AlocityLink/AlocityLink.exe --version
 
       - name: Verify the packaged application starts headless
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ./dist/AlocityLink/alocity-link.exe --home ${{ runner.temp }}/alocity-home init
+        run: ./dist/AlocityLink/AlocityLink.exe --home ${{ runner.temp }}/alocity-home init
 
       # The packaged self-test, against the packaged build. It drives a complete dry run
       # and live run through the bundled mock, and includes the timezone check — which is
       # the one thing PyInstaller can silently leave out of a Windows folder.
       - name: Self-test the packaged build
-        run: ./dist/AlocityLink/alocity-link.exe --home ${{ runner.temp }}/alocity-home verify
+        run: ./dist/AlocityLink/AlocityLink.exe --home ${{ runner.temp }}/alocity-home verify
 
       - name: Build the installer
         if: github.event_name != 'workflow_dispatch' || inputs.build_installer

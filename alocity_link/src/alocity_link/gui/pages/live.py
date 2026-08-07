@@ -8,15 +8,16 @@ actually asks during a rollout: *is my list in there yet?*
     red     something failed — the reason is on the row
     grey    in the export, not transferred yet
 
-Beside it, the throttle. Provisioning one resident costs two Alocity calls, so the rate
-limit is the whole of the arithmetic: at the documented 100 requests a minute a
-4,500-resident backfill is about ninety minutes, and doubling the limit halves that. The
-slider shows what each setting is worth before anyone asks Alocity to raise it.
+Above it, the progress bar and the finish time, taken from the running engine — the same
+numbers whether the work runs in this window or as the background service.
+
+The throttle that determines that finish time lives in Settings → Alocity API. It belongs
+there rather than here: this screen is for watching a rollout, and a rate limit is not
+something anyone should be adjusting while they watch.
 """
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -31,8 +32,6 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
-    QSlider,
-    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -40,9 +39,9 @@ from PySide6.QtWidgets import (
 )
 
 from ... import runtime
-from ...schema import get_value, set_value
+from ...schema import get_value
 from ...state_store import read_snapshot
-from ...transfer import compare_rates, estimate_transfer
+from ...transfer import estimate_transfer
 from ..context import AppContext
 from ..engine_bridge import Task
 from ..theme import colours
@@ -96,12 +95,6 @@ class LivePage(QWidget):
         layout.addWidget(self.banner)
         layout.addWidget(self._build_counts())
         layout.addWidget(self._build_progress())
-
-        middle = QHBoxLayout()
-        middle.setSpacing(14)
-        middle.addWidget(self._build_throttle(), 2)
-        middle.addWidget(self._build_rates(), 3)
-        layout.addLayout(middle)
 
         layout.addWidget(self._build_table())
 
@@ -161,69 +154,6 @@ class LivePage(QWidget):
         self.eta_detail.setObjectName("Muted")
         self.eta_detail.setWordWrap(True)
         layout.addWidget(self.eta_detail)
-        return frame
-
-    def _build_throttle(self) -> QWidget:
-        frame, layout = card()
-        layout.addWidget(section_title(
-            "Throttle",
-            "Alocity's documented default is 100 requests a minute per account. Raising this "
-            "only helps if Alocity has agreed to it for this account — the client simply "
-            "obeys whatever number is here.",
-        ))
-
-        row = QHBoxLayout()
-        self.slider = QSlider(Qt.Horizontal)
-        self.slider.setRange(10, 600)
-        self.slider.setSingleStep(10)
-        self.slider.setPageStep(50)
-        self.slider.setTickInterval(100)
-        self.slider.setTickPosition(QSlider.TicksBelow)
-        self.slider.valueChanged.connect(self._on_slider)
-
-        self.spin = QSpinBox()
-        self.spin.setRange(1, 10000)
-        self.spin.setSuffix(" /min")
-        self.spin.valueChanged.connect(self._on_spin)
-
-        row.addWidget(self.slider, 1)
-        row.addWidget(self.spin, 0)
-        layout.addLayout(row)
-
-        buttons = QHBoxLayout()
-        self.apply_button = QPushButton("Apply the throttle")
-        self.apply_button.setObjectName("Primary")
-        self.apply_button.clicked.connect(self.apply_throttle)
-        reset = QPushButton("Back to 100")
-        reset.clicked.connect(lambda: self.spin.setValue(100))
-        buttons.addWidget(self.apply_button)
-        buttons.addWidget(reset)
-        buttons.addStretch(1)
-        layout.addLayout(buttons)
-
-        self.throttle_note = QLabel("")
-        self.throttle_note.setObjectName("Muted")
-        self.throttle_note.setWordWrap(True)
-        layout.addWidget(self.throttle_note)
-        layout.addStretch(1)
-        return frame
-
-    def _build_rates(self) -> QWidget:
-        frame, layout = card()
-        layout.addWidget(section_title(
-            "What each rate is worth",
-            "For the residents still waiting, at two calls each.",
-        ))
-
-        self.rates = QTableWidget(0, 3)
-        self.rates.setHorizontalHeaderLabels(["Requests / minute", "Alocity calls", "Time to finish"])
-        for index in range(3):
-            self.rates.horizontalHeader().setSectionResizeMode(index, QHeaderView.Stretch)
-        self.rates.verticalHeader().setVisible(False)
-        self.rates.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.rates.setSelectionMode(QAbstractItemView.NoSelection)
-        self.rates.setMinimumHeight(190)
-        layout.addWidget(self.rates)
         return frame
 
     def _build_table(self) -> QWidget:
@@ -343,7 +273,6 @@ class LivePage(QWidget):
         self._rows = sorted(rows, key=lambda row: (order.get(row["state"], 9), row["email"]))
         self._apply_filter()
         self._refresh_counts()
-        self._load_throttle()
 
     def load_export(self) -> None:
         """Add everyone in the waiting export, so the ones still to come are visible too."""
@@ -443,27 +372,6 @@ class LivePage(QWidget):
         self.card_failed.set_accent(palette["danger"] if counts[FAILED] else None)
         self.card_waiting.set_value(f"{counts[WAITING]:,}")
 
-        self._refresh_rates(counts[WAITING])
-
-    def _refresh_rates(self, waiting: int) -> None:
-        from ...runtime import humanize_seconds
-
-        sample = waiting or 4500
-        self.rates.setRowCount(0)
-        for rate, seconds in compare_rates(sample):
-            index = self.rates.rowCount()
-            self.rates.insertRow(index)
-            for column, text in enumerate(
-                (f"{rate:,}", f"{sample * 2:,}", humanize_seconds(seconds))
-            ):
-                item = QTableWidgetItem(text)
-                if rate == self.spin.value():
-                    item.setForeground(_brush(colours(self.context.theme)["accent"]))
-                self.rates.setItem(index, column, item)
-
-        if not waiting:
-            self.rates.setToolTip("Nothing is waiting, so these use a 4,500-resident backfill.")
-
     # ------------------------------------------------------------------- status
     def on_status(self, status: dict[str, Any]) -> None:
         palette = colours(self.context.theme)
@@ -526,67 +434,6 @@ class LivePage(QWidget):
         self.eta_detail.setText(
             "Nothing waiting. Use “Include the waiting export” to see who is still to come."
         )
-
-    # ----------------------------------------------------------------- throttle
-    def _load_throttle(self) -> None:
-        current = int(get_value(self.context.config, "alocity_api.max_requests_per_minute", 100) or 100)
-        self._applying = True
-        try:
-            self.spin.setValue(current)
-            self.slider.setValue(min(max(current, self.slider.minimum()), self.slider.maximum()))
-        finally:
-            self._applying = False
-        self._describe_throttle(current)
-
-    def _on_slider(self, value: int) -> None:
-        if self._applying:
-            return
-        self._applying = True
-        self.spin.setValue(value)
-        self._applying = False
-        self._describe_throttle(value)
-
-    def _on_spin(self, value: int) -> None:
-        if self._applying:
-            return
-        self._applying = True
-        self.slider.setValue(min(max(value, self.slider.minimum()), self.slider.maximum()))
-        self._applying = False
-        self._describe_throttle(value)
-
-    def _describe_throttle(self, value: int) -> None:
-        from ...runtime import humanize_seconds
-
-        waiting = sum(1 for row in self._rows if row["state"] == WAITING) or 4500
-        estimate = estimate_transfer(waiting, value)
-        saved = ""
-        current = int(get_value(self.context.config, "alocity_api.max_requests_per_minute", 100) or 100)
-        if value != current:
-            saved = f"  (currently {current}/min — not applied yet)"
-
-        self.throttle_note.setText(
-            f"At {value} request(s) a minute, {waiting:,} resident(s) take about "
-            f"{humanize_seconds(estimate.limited_seconds)}.{saved}"
-        )
-        self._refresh_rates(sum(1 for row in self._rows if row["state"] == WAITING))
-
-    def apply_throttle(self) -> None:
-        """Save the new limit. A running engine picks it up without re-authenticating."""
-        value = self.spin.value()
-        config = json.loads(json.dumps(
-            {key: item for key, item in self.context.config.items() if not key.startswith("_")}
-        ))
-        set_value(config, "alocity_api.max_requests_per_minute", value)
-        self.context.apply(config, persist=True)
-
-        message = f"Throttle set to {value} request(s) a minute."
-        if value > 100:
-            message += (
-                " Alocity's documented default is 100 — this only takes effect if Alocity has "
-                "raised the limit for this account."
-            )
-        self.context.toast(message, "warning" if value > 100 else "success")
-        self._describe_throttle(value)
 
 
 _PHASE = {

@@ -32,6 +32,8 @@ TIMEZONE = "timezone"
 COLUMN_MAP = "column_map"
 STRING_LIST = "string_list"
 MULTILINE = "multiline"
+#: The resident-export layout: which columns, in what order, under what headings.
+EXPORT_COLUMNS = "export_columns"
 
 #: The four internal field names the pipeline works in, regardless of vendor headers.
 INTERNAL_FIELDS = ("first_name", "last_name", "email", "phone")
@@ -40,6 +42,13 @@ INTERNAL_FIELDS = ("first_name", "last_name", "email", "phone")
 OPTIONAL_INTERNAL_FIELDS = ("member_number",)
 
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _export_default_columns() -> tuple[str, ...]:
+    """Imported lazily so the schema does not depend on the export module at import time."""
+    from .export import DEFAULT_COLUMNS
+
+    return DEFAULT_COLUMNS
 
 
 @dataclass(frozen=True)
@@ -715,16 +724,25 @@ SECTIONS: tuple[Section, ...] = (
             "Williams Island's six-digit member number, always left-padded with zeros — "
             "075235 — with a single uppercase letter appended for a dependent: 075235A. The "
             "QR encodes that string as plain text, with no URL wrapper and no prefix.\n\n"
-            "Reading and rendering are built. Sending the number to Alocity waits on which "
-            "field carries it (spec v5 open item #7) — name that field below and it ships."
+            "The number is READ AND KEPT, but NOT YET SENT TO ALOCITY. Which Alocity field "
+            "carries it is still open (spec v5 item #7), so it is recorded against every "
+            "resident this integration creates and held in the state file. Name the field "
+            "below once Alocity confirms it and it starts shipping — no code change, and no "
+            "re-import, because the numbers are already there.\n\n"
+            "That is why reading it is on by default: a number not captured today cannot be "
+            "backfilled later without re-processing every export."
         ),
         fields=(
             Field(
                 path="member_number.enabled",
                 label="Read the member number from the export",
                 kind=BOOLEAN,
-                default=False,
-                help="Requires a column mapped to member_number in the column mapping above.",
+                default=True,
+                help=(
+                    "Requires a column mapped to member_number in the column mapping. Leave "
+                    "this on: the number is stored against each resident so it can be sent to "
+                    "Alocity later without re-importing anything."
+                ),
             ),
             Field(
                 path="member_number.pattern",
@@ -1127,7 +1145,7 @@ SECTIONS: tuple[Section, ...] = (
             ),
             Field(
                 path="ui.refresh_interval_ms",
-                label="Dashboard refresh interval",
+                label="Screen refresh interval",
                 kind=INTEGER,
                 default=1000,
                 minimum=250,
@@ -1135,6 +1153,43 @@ SECTIONS: tuple[Section, ...] = (
                 unit="ms",
                 restart_required=False,
                 advanced=True,
+            ),
+        ),
+    ),
+    Section(
+        key="export",
+        title="Resident export",
+        description=(
+            "The CSV written by Residents → Export. Choose which columns appear, in what "
+            "order, and what each one is called — so the file drops straight into whatever "
+            "reads it next without anyone renaming headings by hand.\n\n"
+            "The member number is included by default. It is captured for every resident "
+            "even though Alocity does not yet receive it, so this export is currently the "
+            "way to get those numbers out."
+        ),
+        fields=(
+            Field(
+                path="export.columns",
+                label="Columns, order and headings",
+                kind=EXPORT_COLUMNS,
+                default=list(_export_default_columns()),
+                help=(
+                    "Tick a column to include it, drag to reorder, and type over a heading to "
+                    "rename it. Clearing a heading restores the standard name."
+                ),
+                restart_required=False,
+            ),
+            Field(
+                path="export.headings",
+                label="Heading overrides",
+                kind=MULTILINE,
+                default={},
+                help=(
+                    "Set from the editor above. Shown here only so the raw JSON tab tells the "
+                    "whole truth about the file."
+                ),
+                advanced=True,
+                restart_required=False,
             ),
         ),
     ),

@@ -7,14 +7,11 @@
     icon, runs PyInstaller, and assembles a deployable folder:
 
         dist\AlocityLink\
-          AlocityLink.exe            the desktop application
-          alocity-link.exe           the command line
-          AlocityLinkService.exe     the Windows Service body
+          AlocityLink.exe            the window, the service and the command line
           config.example.json        annotated template
           sample_data\               a sample export
           docs\                      installer, operations and configuration guides
           service\                   install_service.ps1 / uninstall_service.ps1
-          run.bat  gui.bat  api_tester.bat
 
     Deploying is copying that folder. Nothing is installed system-wide on the target
     machine; there is no build step and no dependency resolution there.
@@ -101,17 +98,16 @@ application picks it up at next launch, in preference to the generated mark. Not
 needs to be rebuilt.
 '@
 
-    foreach ($batch in @('run.bat', 'gui.bat', 'api_tester.bat')) {
-        $source = Join-Path $root $batch
-        if (Test-Path $source) { Copy-Item $source $out -Force }
-    }
-
     $version = (Select-String -Path (Join-Path $root 'src\alocity_link\__init__.py') `
         -Pattern '__version__\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
 
-    Write-Step 'Smoke-testing the packaged command line'
-    & (Join-Path $out 'alocity-link.exe') --version
+    Write-Step 'Smoke-testing the packaged executable'
+    & (Join-Path $out 'AlocityLink.exe') --version
     if ($LASTEXITCODE -ne 0) { throw 'The packaged executable did not run.' }
+
+    Write-Step 'Self-testing the packaged build'
+    & (Join-Path $out 'AlocityLink.exe') verify
+    if ($LASTEXITCODE -ne 0) { throw 'The packaged self-test failed.' }
 
     if ($Zip) {
         Write-Step 'Compressing'
@@ -128,9 +124,9 @@ needs to be rebuilt.
     Write-Host ''
     Write-Host '  Next steps on the target machine:'
     Write-Host '    1. Copy the folder, e.g. to C:\AlocityLink'
-    Write-Host '    2. Run AlocityLink.exe and fill in Settings (or edit config.json)'
-    Write-Host '    3. Dry-run once:  alocity-link.exe --once --dry-run'
-    Write-Host '    4. Install the service from the Service tab, or service\install_service.ps1'
+    Write-Host '    2. Run AlocityLink.exe — the setup wizard opens by itself'
+    Write-Host '    3. Dry-run once:  AlocityLink.exe --once --dry-run'
+    Write-Host '    4. Turn on background running from Settings, or service\install_service.ps1'
     Write-Host ''
 }
 finally {

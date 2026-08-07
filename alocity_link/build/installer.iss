@@ -62,7 +62,7 @@ Name: "{group}\Uninstall Alocity Link";  Filename: "{uninstallexe}"
 Name: "{autodesktop}\Alocity Link";      Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\alocity-link.exe"; Parameters: "init"; Flags: runhidden; \
+Filename: "{app}\{#AppExe}"; Parameters: "init"; Flags: runhidden; \
     StatusMsg: "Writing the starter configuration…"
 Filename: "powershell.exe"; \
     Parameters: "-ExecutionPolicy Bypass -NoProfile -File ""{app}\service\install_service.ps1"" -InstallRoot ""{app}"" -NoStart"; \

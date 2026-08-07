@@ -95,13 +95,17 @@ def is_admin() -> bool:
 def service_executable() -> tuple[str, list[str]]:
     """The command that runs the service body: ``(executable, leading arguments)``.
 
-    A packaged build points at ``AlocityLinkService.exe`` next to the application. From
-    source it is the current interpreter running the service module.
+    A packaged build is a single ``AlocityLink.exe`` that runs the service when given
+    ``--service``; from source it is the current interpreter running the service module.
+
+    The older builds shipped a separate ``AlocityLinkService.exe``, and an installation
+    upgraded in place may still have one registered. It is still honoured when present so
+    that an existing service keeps starting, but a fresh install never creates one.
     """
     if paths.is_frozen():
-        candidate = Path(sys.executable).parent / "AlocityLinkService.exe"
-        if candidate.exists():
-            return str(candidate), []
+        legacy = Path(sys.executable).parent / "AlocityLinkService.exe"
+        if legacy.exists():
+            return str(legacy), []
         return str(Path(sys.executable)), ["--service"]
     return sys.executable, ["-m", "alocity_link.service.windows_service"]
 
