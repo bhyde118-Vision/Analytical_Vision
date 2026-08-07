@@ -98,7 +98,9 @@ More in [docs/screenshots](docs/screenshots).
 
 Everything the specification described is here, plus:
 
-- **FTPS and SFTP** alongside FTP and the watched folder, with a connection test.
+- **FTPS and SFTP** alongside FTP and the watched folder, with a connection test — and the
+  FTP path is now exercised against a real server in the test suite, which the proof of
+  concept never was.
 - **A truncated-export guard.** The realistic deletion risk is not a resident who moved out —
   it is a short file. A cycle refuses to delete when an export suddenly makes too much of the
   directory look departed, when it falls below a plausible size, or when it exceeds a
@@ -128,7 +130,8 @@ Everything the specification described is here, plus:
   nothing real read or written. If it passes, everything except the customer's own
   credentials and connectivity is known good.
 - **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.
-- **209 automated tests**, fully mocked, safe to run anywhere.
+- **295 automated tests** — mocked where it matters, and real where it counts: full cycles
+  over HTTP against a mock Alocity, and over FTP against a real in-process FTP server.
 
 ## Quick start (from source)
 
@@ -224,7 +227,7 @@ alocity_link/
 │  ├─ service/             the Windows Service wrapper and its install scripts
 │  ├─ branding/            palette and the generated application icon
 │  └─ tools/               the API tester and the mock Alocity API
-├─ tests/                  209 tests, fully mocked
+├─ tests/                  295 tests
 ├─ build/                  PyInstaller spec, build script, Inno Setup installer
 ├─ docs/                   installation, configuration, operations, developer, API
 └─ sample_data/            a sample vendor export

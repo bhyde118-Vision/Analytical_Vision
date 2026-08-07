@@ -32,6 +32,7 @@ vendor export ──▶ vendor_source ──▶ reconciliation ──▶ provisi
 | `notifications.py` | Webhook and SMTP alerting, and the daily digest. |
 | `status_server.py` | `/health`, `/status`, `/metrics` on localhost. |
 | `qr.py` | Member-number QR credentials. |
+| `credentials.py` | Member number to 36-bit card number, in whichever layout is configured. |
 | `selftest.py` | The shipped self-test: a full pipeline run against the in-process mock, in a temporary root. |
 | `gui/` | The desktop application. Never calls Alocity directly — it goes through the same modules the service uses. |
 | `tools/` | The standalone API tester, and the mock Alocity API. |
@@ -92,8 +93,8 @@ the disk — the interface thread must never block. Take colours from
 ## Testing
 
 ```bash
-pip install -r requirements.txt pytest pytest-cov
-PYTHONPATH=src pytest -q                       # 209 tests
+pip install -r requirements.txt pytest pytest-cov pyftpdlib
+PYTHONPATH=src pytest -q                       # 295 tests
 PYTHONPATH=src pytest --cov=alocity_link       # with coverage
 QT_QPA_PLATFORM=offscreen PYTHONPATH=src pytest tests/test_gui.py
 ```
@@ -113,11 +114,18 @@ account, and each runs against a throwaway installation root, so nothing can rea
 | `test_scheduler.py` | Every time rule, plus full cycles end to end against the mock API |
 | `test_misc.py` | History, events, the heartbeat, QR, notifications, the CLI |
 | `test_selftest.py` | The shipped self-test passes, covers what it claims, and leaves no trace |
+| `test_ftp_ingestion.py` | FTP against a real in-process server: listing, MLSD fallback, retrieval, full cycles |
+| `test_hot_reload.py` | Settings changed while running are adopted, and a bad file is refused |
+| `test_credentials.py` | Every credential layout, and what the QR encodes |
+| `test_daily_delivery.py` | The daily-file watch, including the clock-moved-backwards case |
+| `test_gui_pages.py` | The column-mapping and vendor-feed screens |
 | `test_setup_wizard.py` | Column-map suggestion, and every wizard step |
 | `test_gui.py` | Every screen builds; the settings form round-trips every schema field |
 
 The end-to-end tests run against `tools/mock_alocity.py` over real HTTP — same envelope,
-same error codes, and the resurrected-record defect reproduced deliberately.
+same error codes, and the resurrected-record defect reproduced deliberately. The FTP tests
+run against a real `pyftpdlib` server in-process, so the transport itself is exercised
+rather than mocked.
 
 ---
 

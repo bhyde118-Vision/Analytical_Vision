@@ -24,7 +24,7 @@ dependencies = [
 gui = ["PySide6>=6.6"]
 windows = ["pywin32>=306"]
 build = ["pyinstaller>=6.5"]
-dev = ["pytest>=8.0", "pytest-cov>=5.0"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "pyftpdlib>=1.5"]
 
 [project.scripts]
 alocity-link = "alocity_link.cli:main"
