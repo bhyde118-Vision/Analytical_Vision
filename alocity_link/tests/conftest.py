@@ -32,6 +32,20 @@ SAMPLE_CSV = """member#,surname,given name,phone,alt.phone,email addr
 """
 
 
+@pytest.fixture(scope="session")
+def app():
+    """The one QApplication the whole session shares.
+
+    Qt allows exactly one per process, so this is session-scoped. Modules that had their
+    own copy of this fixture still work — theirs shadows this one, and both return the same
+    instance.
+    """
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    yield QApplication.instance() or QApplication([])
+
+
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch) -> Path:
     """A clean installation root for one test."""

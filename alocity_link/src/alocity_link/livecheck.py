@@ -96,6 +96,15 @@ def run(
     result = LiveCheckResult()
     client = client_from_config(config)
 
+    # No override means "whatever this installation is configured to use" — which is the
+    # normal case, since the point is to check the account as it is actually set up.
+    group_id = group_id or str(
+        get_value(config, "group_assignment.default_group_id", "") or ""
+    ).strip() or None
+    group_name = group_name or str(
+        get_value(config, "group_assignment.default_group_name", "") or ""
+    ).strip() or None
+
     def step(name: str, action: Callable[[], str]) -> bool:
         started = time.monotonic()
         try:
@@ -137,12 +146,17 @@ def run(
     def read_groups() -> str:
         groups = client.get_groups()
         names = ", ".join(str(g.get("name", "?")) for g in groups[:5])
+        listing = f"{len(groups)} group(s) — {names}{'…' if len(groups) > 5 else ''}."
+
+        # Reading the groups and resolving the configured one are separate facts. An
+        # installation with no group set yet should still be told its groups are readable,
+        # rather than seeing this step fail as though the API were broken.
+        if not (group_id or group_name):
+            return listing + " No access group is configured, so none was resolved."
+
         target = client.resolve_group_id(group_id=group_id, group_name=group_name)
         resolved["group"] = target
-        return (
-            f"{len(groups)} group(s) — {names}{'…' if len(groups) > 5 else ''}. "
-            f"Configured group resolves to {target}."
-        )
+        return listing + f" The configured group resolves to {target}."
 
     step("Read the access groups", read_groups)
 

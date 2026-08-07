@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 
+
 @dataclass(frozen=True)
 class Column:
     """One available column: what it is called internally, and what it means."""
@@ -56,30 +57,41 @@ DEFAULT_COLUMNS: tuple[str, ...] = (
 )
 
 
-def default_headings() -> dict[str, str]:
-    return {column.key: column.default_heading for column in COLUMNS}
+def default_layout() -> list[dict[str, str]]:
+    """The shipped layout, in the shape the configuration stores."""
+    return [
+        {"key": key, "heading": _BY_KEY[key].default_heading} for key in DEFAULT_COLUMNS
+    ]
 
 
-def resolve_layout(
-    selected: Sequence[str] | None,
-    headings: dict[str, str] | None,
-) -> list[tuple[str, str]]:
-    """Turn the configured selection and headings into ``[(key, heading), …]``.
+def resolve_layout(configured: Any) -> list[tuple[str, str]]:
+    """Turn whatever is in the configuration into ``[(key, heading), …]``.
+
+    Accepts the stored form — a list of ``{"key": …, "heading": …}`` — and also a plain
+    list of keys, because that is what an earlier version wrote and what somebody editing
+    the raw JSON by hand is most likely to type.
 
     Unknown keys are dropped rather than raising: a column removed in a later version must
-    not stop somebody's saved export from working. A blank or missing heading falls back to
-    the default, so clearing the box in the interface restores the standard name instead of
-    producing a nameless column.
+    not stop a saved export from working. A blank heading falls back to the default, so
+    clearing the box in the interface restores the standard name rather than producing a
+    nameless column.
     """
-    keys = [key for key in (selected or DEFAULT_COLUMNS) if key in _BY_KEY]
-    if not keys:
-        keys = list(DEFAULT_COLUMNS)
-
-    headings = headings or {}
     layout: list[tuple[str, str]] = []
-    for key in keys:
-        heading = str(headings.get(key, "") or "").strip() or _BY_KEY[key].default_heading
-        layout.append((key, heading))
+    for entry in configured or ():
+        if isinstance(entry, str):
+            key, heading = entry, ""
+        elif isinstance(entry, dict):
+            key = str(entry.get("key", "") or "")
+            heading = str(entry.get("heading", "") or "")
+        else:
+            continue
+
+        if key not in _BY_KEY:
+            continue
+        layout.append((key, heading.strip() or _BY_KEY[key].default_heading))
+
+    if not layout:
+        layout = [(key, _BY_KEY[key].default_heading) for key in DEFAULT_COLUMNS]
     return layout
 
 
@@ -106,15 +118,15 @@ def write_csv(
     records: Iterable[dict[str, Any]],
     target: str | Path,
     *,
-    selected: Sequence[str] | None = None,
-    headings: dict[str, str] | None = None,
+    configured: Any = None,
 ) -> Path:
     """Write the export. Returns the path written.
 
     ``newline=""`` is required by :mod:`csv` on Windows; without it every row is separated
-    by a blank line in Excel.
+    by a blank line in Excel. ``utf-8-sig`` is what makes Excel read accented names
+    correctly instead of mojibake.
     """
-    layout = resolve_layout(selected, headings)
+    layout = resolve_layout(configured)
     path = Path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
 

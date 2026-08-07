@@ -221,3 +221,47 @@ def test_ftp_source_is_built_from_config(config):
     set_value(config, "vendor_source.ftp.port", 22)
     source = source_from_config(config)
     assert "sftp.vendor.test" in source.description
+
+
+def test_an_export_without_a_member_column_still_parses(config, home):
+    """Reading the member number is on by default. That must never break an export.
+
+    The setting means "capture it if the export carries one". An earlier version treated a
+    mapped-but-absent member column as a missing required column, which meant turning
+    capture on by default would have made every export without one fail outright — far
+    worse than not capturing at all.
+    """
+    from alocity_link.schema import set_value
+
+    set_value(config, "member_number.enabled", True)
+    csv_text = "given name,surname,email addr,phone\nJane,Doe,jane@example.com,954-555-0100\n"
+
+    result = parse_export(csv_text.encode("utf-8"), config, filename="no-member.csv")
+
+    assert len(result.records) == 1
+    assert result.records[0].email == "jane@example.com"
+    assert result.records[0].member_number is None
+
+
+def test_a_member_column_that_is_present_is_captured(config, home):
+    from alocity_link.schema import set_value
+
+    set_value(config, "member_number.enabled", True)
+    csv_text = (
+        "member#,given name,surname,email addr,phone\n"
+        "075235,Jane,Doe,jane@example.com,954-555-0100\n"
+    )
+
+    result = parse_export(csv_text.encode("utf-8"), config, filename="with-member.csv")
+
+    assert result.records[0].member_number == "075235"
+
+
+def test_a_genuinely_required_column_is_still_a_hard_error(config, home):
+    """The forgiveness above is for the member number only."""
+    csv_text = "given name,surname,phone\nJane,Doe,954-555-0100\n"
+
+    with pytest.raises(VendorSourceError) as caught:
+        parse_export(csv_text.encode("utf-8"), config, filename="no-email.csv")
+
+    assert "email" in str(caught.value)

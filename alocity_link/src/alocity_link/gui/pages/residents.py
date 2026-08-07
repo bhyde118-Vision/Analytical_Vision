@@ -7,7 +7,6 @@ in the names and shows anyone who exists in Alocity but was never created from h
 
 from __future__ import annotations
 
-import csv
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -433,27 +432,47 @@ class ResidentsPage(QWidget):
         self.reload()
 
     def _export(self) -> None:
+        from ... import export
+
         target, _ = QFileDialog.getSaveFileName(
             self, "Export residents",
-            str(paths.exports_dir() / "residents.csv"), "CSV files (*.csv)",
+            str(paths.exports_dir() / export.suggested_filename()), "CSV files (*.csv)",
         )
         if not target:
             return
-        with open(target, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
-            writer.writerow([
-                "email", "name", "alocity_id", "provisioned_at", "selfie_pending",
-                "selfie_sent_at", "credential_pending", "credential_issued_at",
-                "member_number", "known_bad", "last_error",
-            ])
-            for row in self._rows:
-                writer.writerow([
-                    row["email"], row["name"], row["user_id"], row["provisioned_at"],
-                    row["selfie_pending"], row["selfie_sent_at"], row["credential_pending"],
-                    row["credential_issued_at"], row["member_number"], row["known_bad"],
-                    row["last_error"],
-                ])
-        self.context.toast(f"Exported {len(self._rows)} resident(s) to {target}.", "success")
+
+        written = export.write_csv(
+            (self._export_record(row) for row in self._rows),
+            target,
+            configured=get_value(self.context.config, "export.columns", None),
+        )
+        self.context.toast(
+            f"Exported {len(self._rows)} resident(s) to {written}. "
+            f"Change the columns and headings in Settings → Resident export.",
+            "success",
+        )
+
+    @staticmethod
+    def _export_record(row: dict[str, Any]) -> dict[str, Any]:
+        """One table row, in the shape the export module reads.
+
+        The table keeps a single display name because that is what Alocity returns; the
+        export splits it, because a spreadsheet that needs sorting by surname cannot do it
+        from one column.
+        """
+        name = str(row.get("name") or "").strip()
+        first, _, last = name.partition(" ")
+
+        if not row.get("managed"):
+            status = "Not transferred"
+        elif row.get("last_error") or row.get("known_bad"):
+            status = "Needs attention"
+        elif row.get("selfie_pending") or row.get("credential_pending"):
+            status = "Awaiting enrollment"
+        else:
+            status = "Enrolled"
+
+        return {**row, "first_name": first, "last_name": last.strip(), "status": status}
 
 
 def _brush(colour: str):

@@ -148,54 +148,18 @@ def test_the_search_box_matches_an_email_address(page, app):
     assert page.table.rowCount() == 1
 
 
-# ------------------------------------------------------------------------- the throttle
+# ------------------------------------------------------------------- not the throttle
 
-def test_the_throttle_starts_at_the_configured_limit(page):
-    assert page.spin.value() == 100
-    assert page.slider.value() == 100
+def test_the_throttle_is_not_on_this_screen(page):
+    """It moved to Settings.
 
-
-def test_the_slider_and_the_box_stay_in_step(page):
-    page.slider.setValue(250)
-    assert page.spin.value() == 250
-    page.spin.setValue(60)
-    assert page.slider.value() == 60
-
-
-def test_applying_the_throttle_writes_it_to_config_json(page, context, home):
-    page.spin.setValue(300)
-    page.apply_throttle()
-
-    saved = json.loads((home / "config.json").read_text(encoding="utf-8"))
-    assert saved["alocity_api"]["max_requests_per_minute"] == 300
-
-
-def test_raising_it_above_the_documented_limit_warns(page, context):
-    levels: list[str] = []
-    context.notify.connect(lambda _message, level: levels.append(level))
-
-    page.spin.setValue(400)
-    page.apply_throttle()
-    assert levels == ["warning"]
-
-
-def test_lowering_it_does_not_warn(page, context):
-    levels: list[str] = []
-    context.notify.connect(lambda _message, level: levels.append(level))
-
-    page.spin.setValue(40)
-    page.apply_throttle()
-    assert levels == ["success"]
-
-
-def test_an_unapplied_change_says_so(page):
-    page.spin.setValue(200)
-    assert "not applied yet" in page.throttle_note.text()
-
-
-def test_the_rate_table_shows_what_each_setting_buys(page):
-    rates = [page.rates.item(row, 0).text() for row in range(page.rates.rowCount())]
-    assert rates == ["50", "100", "200", "300", "600"]
+    This screen is for watching a rollout, and a rate limit is not something anyone should
+    be adjusting while they watch one. The test is here rather than deleted because a
+    slider quietly reappearing on the busiest screen is exactly the kind of regression that
+    arrives with a well-meaning revert.
+    """
+    for gone in ("spin", "slider", "rates", "apply_button", "throttle_note"):
+        assert not hasattr(page, gone), f"the throttle control '{gone}' is back on Live"
 
 
 # --------------------------------------------------------------------------- the ETA

@@ -431,12 +431,22 @@ def _validate_member_number(config: dict[str, Any], add) -> None:
 
     column_map = get_value(config, "vendor_source.column_map", {}) or {}
     mapped = {str(value).strip().lower() for value in column_map.values()}
-    if "member_number" not in mapped:
+    # Not an error, and deliberately so. The setting means "read the member number if the
+    # export carries one", and it is on by default because a number not captured today
+    # cannot be backfilled later without re-processing every export. Treating it as an
+    # error would make the shipped configuration refuse to start on a fresh installation,
+    # which has no column mapping at all yet.
+    #
+    # Silent in that fresh case, too: an unmapped export is already reported on its own,
+    # and repeating it here would just be noise on a first run.
+    if column_map and "member_number" not in mapped:
         add(
             Issue(
-                ERROR,
+                WARNING,
                 "member_number.enabled",
-                "is on but no vendor column maps to 'member_number' in the column mapping.",
+                "is on, but no vendor column maps to 'member_number', so no member numbers "
+                "are being captured. Map one in the column mapping to start recording them "
+                "— they cannot be recovered for residents already created.",
             )
         )
 

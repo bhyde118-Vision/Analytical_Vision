@@ -386,16 +386,20 @@ def test_an_unreachable_alocity_answers_immediately_rather_than_retrying(config,
 def test_the_window_shows_a_light_for_each_dependency(app, config, home):
     from alocity_link.config import save_config
     from alocity_link.gui.context import AppContext
-    from alocity_link.gui.main import LIGHT_PAGE, MainWindow, page_index
+    from alocity_link.gui.main import LIGHT_TAB, MainWindow, page_index
 
     save_config(config, home / "config.json", backup=False)
     window = MainWindow(AppContext(config, home / "config.json"))
     settle(app, 10)
 
     assert set(window.lights) == {conn.VENDOR, conn.ALOCITY, conn.SERVICE}
-    for name, title in LIGHT_PAGE.items():
+
+    settings_index = page_index("Settings")
+    hub = window._pages[settings_index]
+    for name, tab in LIGHT_TAB.items():
         window.lights[name].clicked.emit()
-        assert window.stack.currentIndex() == page_index(title)
+        assert window.stack.currentIndex() == settings_index, name
+        assert hub.tabs.tabText(hub.tabs.currentIndex()) == tab, name
     window.close()
 
 

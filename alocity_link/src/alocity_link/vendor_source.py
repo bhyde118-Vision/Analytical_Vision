@@ -29,7 +29,7 @@ from . import paths
 from .errors import VendorSourceError
 from .logging_setup import get_logger
 from .models import ParseResult, SkippedRow, VendorRecord
-from .schema import get_value
+from .schema import OPTIONAL_INTERNAL_FIELDS, get_value
 
 logger = get_logger("vendor_source")
 
@@ -470,7 +470,7 @@ def parse_export(
     if not headers:
         raise VendorSourceError(f"The export {filename or '(unnamed)'} has no header row.")
 
-    lookup = _build_header_lookup(headers, column_map, filename, member_enabled)
+    lookup = _build_header_lookup(headers, column_map, filename)
 
     records: list[VendorRecord] = []
     skipped: list[SkippedRow] = []
@@ -536,7 +536,6 @@ def _build_header_lookup(
     headers: Iterable[str],
     column_map: dict[str, str],
     filename: str,
-    member_enabled: bool,
 ) -> dict[str, str]:
     """Map internal field names onto the export's actual header spellings.
 
@@ -554,7 +553,11 @@ def _build_header_lookup(
         internal_name = str(internal).strip().lower()
         actual = by_normal.get(str(vendor_header).strip().lower())
         if actual is None:
-            if internal_name == "member_number" and not member_enabled:
+            # The member number is optional in the strongest sense: an export that does
+            # not carry one is perfectly normal, and must still process. Reading it is on
+            # by default precisely so that any export which *does* carry one is captured
+            # from day one — that must never turn an export which does not into a failure.
+            if internal_name in OPTIONAL_INTERNAL_FIELDS:
                 continue
             missing.append(f"{internal_name} (expected column '{vendor_header}')")
             continue

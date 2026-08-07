@@ -117,9 +117,28 @@ def test_enabling_deletion_warns(config):
     assert "user_lifecycle.enable_delete_user" in warnings(config)
 
 
-def test_member_number_requires_a_mapped_column(config):
+def test_an_unmapped_member_number_is_a_warning_not_an_error(config):
+    """Reading the member number is on by default, so this must never block a fresh install.
+
+    The setting means "capture it if the export carries one". Treating an unmapped column
+    as an error would make the shipped configuration refuse to start.
+    """
     set_value(config, "member_number.enabled", True)
-    assert "member_number.enabled" in errors(config)
+    set_value(config, "vendor_source.column_map", {"email addr": "email"})
+
+    assert "member_number.enabled" not in errors(config)
+    warnings = [issue for issue in validate(config) if not issue.is_error]
+    assert any(issue.path == "member_number.enabled" for issue in warnings)
+
+
+def test_nothing_is_said_when_there_is_no_column_mapping_at_all(config):
+    """A fresh install reports the missing mapping once, not once per dependent setting."""
+    set_value(config, "member_number.enabled", True)
+    set_value(config, "vendor_source.column_map", {})
+
+    assert not [
+        issue for issue in validate(config) if issue.path == "member_number.enabled"
+    ]
 
 
 def test_notifications_need_a_channel(config):

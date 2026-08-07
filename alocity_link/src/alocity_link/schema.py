@@ -44,11 +44,11 @@ OPTIONAL_INTERNAL_FIELDS = ("member_number",)
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 
-def _export_default_columns() -> tuple[str, ...]:
+def _export_default_layout() -> list[dict[str, str]]:
     """Imported lazily so the schema does not depend on the export module at import time."""
-    from .export import DEFAULT_COLUMNS
+    from .export import default_layout
 
-    return DEFAULT_COLUMNS
+    return default_layout()
 
 
 @dataclass(frozen=True)
@@ -407,6 +407,10 @@ SECTIONS: tuple[Section, ...] = (
                     "surname": "last_name",
                     "email addr": "email",
                     "phone": "phone",
+                    # Mapped by default because capturing the member number is on by
+                    # default, and an unmapped number is one that cannot be recovered for
+                    # residents already created.
+                    "member#": "member_number",
                 },
                 help=(
                     "Maps the vendor's actual column headers (left, case-insensitive) onto "
@@ -1172,23 +1176,11 @@ SECTIONS: tuple[Section, ...] = (
                 path="export.columns",
                 label="Columns, order and headings",
                 kind=EXPORT_COLUMNS,
-                default=list(_export_default_columns()),
+                default=_export_default_layout(),
                 help=(
-                    "Tick a column to include it, drag to reorder, and type over a heading to "
-                    "rename it. Clearing a heading restores the standard name."
+                    "Tick a column to include it, use the arrows to reorder, and type over a "
+                    "heading to rename it. Clearing a heading restores the standard name."
                 ),
-                restart_required=False,
-            ),
-            Field(
-                path="export.headings",
-                label="Heading overrides",
-                kind=MULTILINE,
-                default={},
-                help=(
-                    "Set from the editor above. Shown here only so the raw JSON tab tells the "
-                    "whole truth about the file."
-                ),
-                advanced=True,
                 restart_required=False,
             ),
         ),

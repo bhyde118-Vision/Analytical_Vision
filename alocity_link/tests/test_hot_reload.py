@@ -29,7 +29,7 @@ def test_flatten_reports_leaves_by_dotted_path(config):
 
 def test_a_column_map_is_reported_as_one_change(config):
     after = json.loads(json.dumps(config))
-    after["vendor_source"]["column_map"]["member#"] = "member_number"
+    after["vendor_source"]["column_map"]["unit no"] = "first_name"
 
     changes = diff(config, after)
     assert len(changes) == 1

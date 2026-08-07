@@ -46,6 +46,7 @@ from ...schema import (
     BOOLEAN,
     CHOICE,
     COLUMN_MAP,
+    EXPORT_COLUMNS,
     FOLDER,
     INTEGER,
     INTERNAL_FIELDS,
@@ -144,6 +145,141 @@ class ColumnMapEditor(QWidget):
             if header and combo is not None:
                 mapping[header] = combo.currentText()
         return mapping
+
+
+class ExportColumnsEditor(QWidget):
+    """Which columns the resident export contains, in what order, under what headings.
+
+    Every available column is always listed — including the ones switched off — because
+    the question people actually have is "can I get the member number out of this?", and a
+    list that hides what is unticked cannot answer it.
+    """
+
+    changed = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        from ...export import COLUMNS
+
+        self._columns = COLUMNS
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+
+        self.table = QTableWidget(0, 2)
+        self.table.setHorizontalHeaderLabels(["Include", "Heading in the CSV"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setMinimumHeight(240)
+        self.table.itemChanged.connect(self._on_item_changed)
+        layout.addWidget(self.table)
+
+        buttons = QHBoxLayout()
+        up = QPushButton("Move up")
+        down = QPushButton("Move down")
+        reset = QPushButton("Reset to the standard layout")
+        up.clicked.connect(lambda: self._move(-1))
+        down.clicked.connect(lambda: self._move(1))
+        reset.clicked.connect(self._reset)
+        buttons.addWidget(up)
+        buttons.addWidget(down)
+        buttons.addWidget(reset)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+    # ------------------------------------------------------------------ internals
+    def _on_item_changed(self, _item) -> None:
+        self.changed.emit()
+
+    def _add_row(self, key: str, heading: str, *, included: bool) -> None:
+        from ...export import COLUMNS
+
+        column = next((c for c in COLUMNS if c.key == key), None)
+        if column is None:
+            return
+
+        row = self.table.rowCount()
+        self.table.insertRow(row)
+
+        tick = QTableWidgetItem(column.default_heading)
+        tick.setFlags(tick.flags() | Qt.ItemIsUserCheckable)
+        tick.setCheckState(Qt.Checked if included else Qt.Unchecked)
+        tick.setData(Qt.UserRole, key)
+        tick.setToolTip(column.description)
+        self.table.setItem(row, 0, tick)
+
+        name = QTableWidgetItem(heading or column.default_heading)
+        name.setToolTip("Type over this to rename the column. Clear it for the standard name.")
+        self.table.setItem(row, 1, name)
+
+    def _move(self, delta: int) -> None:
+        rows = sorted({item.row() for item in self.table.selectedItems()})
+        if not rows:
+            return
+        row = rows[0]
+        target = row + delta
+        if not (0 <= target < self.table.rowCount()):
+            return
+
+        current = self._row_values()
+        current.insert(target, current.pop(row))
+        self._load(current)
+        self.table.selectRow(target)
+        self.changed.emit()
+
+    def _row_values(self) -> list[tuple[str, str, bool]]:
+        out: list[tuple[str, str, bool]] = []
+        for row in range(self.table.rowCount()):
+            tick = self.table.item(row, 0)
+            name = self.table.item(row, 1)
+            if tick is None:
+                continue
+            out.append((
+                str(tick.data(Qt.UserRole) or ""),
+                name.text().strip() if name else "",
+                tick.checkState() == Qt.Checked,
+            ))
+        return out
+
+    def _load(self, rows: list[tuple[str, str, bool]]) -> None:
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        for key, heading, included in rows:
+            self._add_row(key, heading, included=included)
+        self.table.blockSignals(False)
+
+    def _reset(self) -> None:
+        from ...export import default_layout
+
+        self.set_value(default_layout())
+        self.changed.emit()
+
+    # --------------------------------------------------------------------- value
+    def set_value(self, configured: Any) -> None:
+        from ...export import resolve_layout
+
+        chosen = resolve_layout(configured)
+        chosen_keys = [key for key, _heading in chosen]
+        headings = dict(chosen)
+
+        rows = [(key, headings[key], True) for key in chosen_keys]
+        # Everything not chosen still appears, unticked and in its natural position.
+        rows += [
+            (column.key, column.default_heading, False)
+            for column in self._columns
+            if column.key not in headings
+        ]
+        self._load(rows)
+
+    def value(self) -> list[dict[str, str]]:
+        return [
+            {"key": key, "heading": heading}
+            for key, heading, included in self._row_values()
+            if included and key
+        ]
 
 
 class OptionalTimeEditor(QWidget):
@@ -297,6 +433,11 @@ class FieldEditor(QWidget):
             widget.changed.connect(self.changed.emit)
             return widget
 
+        if field.kind == EXPORT_COLUMNS:
+            widget = ExportColumnsEditor()
+            widget.changed.connect(self.changed.emit)
+            return widget
+
         if field.kind in (STRING_LIST, MULTILINE):
             widget = QPlainTextEdit()
             widget.setMaximumHeight(90)
@@ -336,6 +477,8 @@ class FieldEditor(QWidget):
                 editor.setValue(int(value or 0))
             elif isinstance(editor, ColumnMapEditor):
                 editor.set_value(value or {})
+            elif isinstance(editor, ExportColumnsEditor):
+                editor.set_value(value)
             elif isinstance(editor, QTimeEdit):
                 text = str(value or "00:00")
                 hour, _, minute = text.partition(":")
@@ -364,7 +507,7 @@ class FieldEditor(QWidget):
             return editor.isChecked()
         if isinstance(editor, QSpinBox):
             return editor.value()
-        if isinstance(editor, ColumnMapEditor):
+        if isinstance(editor, (ColumnMapEditor, ExportColumnsEditor)):
             return editor.value()
         if isinstance(editor, QTimeEdit):
             return editor.time().toString("HH:mm")
