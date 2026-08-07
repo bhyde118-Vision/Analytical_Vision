@@ -1,0 +1,121 @@
+name: Alocity Link
+
+# Tests run on every push that touches the product. The Windows build produces the
+# deployable folder and the installer as downloadable artifacts, so a release never
+# depends on whichever laptop happened to have PyInstaller installed.
+
+on:
+  push:
+    paths:
+      - "alocity_link/**"
+      - ".github/workflows/alocity-link.yml"
+  pull_request:
+    paths:
+      - "alocity_link/**"
+  workflow_dispatch:
+    inputs:
+      build_installer:
+        description: "Also build the Inno Setup installer"
+        type: boolean
+        default: true
+
+defaults:
+  run:
+    working-directory: alocity_link
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests python-dateutil qrcode Pillow paramiko pytest pytest-cov
+
+      - name: Run the unit tests
+        env:
+          PYTHONPATH: src
+        run: pytest -q --cov=alocity_link --cov-report=term-missing
+
+  build-windows:
+    name: Windows build
+    runs-on: windows-latest
+    needs: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pytest
+
+      - name: Generate the application icon
+        env:
+          PYTHONPATH: src
+        run: python -m alocity_link.branding.generate_icon
+
+      - name: Build the executables
+        run: pyinstaller build/alocity_link.spec --noconfirm --distpath dist --workpath build/pyi
+
+      - name: Assemble the deployable folder
+        shell: pwsh
+        run: |
+          $out = "dist/AlocityLink"
+          Copy-Item README.md $out -Force
+          Copy-Item sample_data $out -Recurse -Force
+          Copy-Item docs $out -Recurse -Force
+          New-Item -ItemType Directory -Path "$out/service" -Force | Out-Null
+          Copy-Item src/alocity_link/service/*.ps1 "$out/service" -Force
+          Copy-Item run.bat, gui.bat, api_tester.bat $out -Force
+          New-Item -ItemType Directory -Path "$out/branding" -Force | Out-Null
+          Set-Content "$out/branding/PUT_OFFICIAL_ICON_HERE.txt" `
+            "Drop alocity.ico (or alocity.png) here and it replaces the generated mark at next launch."
+
+      - name: Smoke-test the packaged executable
+        run: ./dist/AlocityLink/alocity-link.exe --version
+
+      - name: Verify the packaged application starts headless
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./dist/AlocityLink/alocity-link.exe --home ${{ runner.temp }}/alocity-home init
+
+      - name: Build the installer
+        if: github.event_name != 'workflow_dispatch' || inputs.build_installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" build\installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlocityLink-windows-folder
+          path: alocity_link/dist/AlocityLink
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('alocity_link/dist/*.exe') != ''
+        with:
+          name: AlocityLink-installer
+          path: alocity_link/dist/AlocityLink-Setup-*.exe
+          retention-days: 90

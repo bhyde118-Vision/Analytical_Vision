@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alocity-link"
+version = "1.0.0"
+description = "Resident sync and credential automation for the Alocity access-control platform."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary — Alocity" }
+authors = [{ name = "Alocity", email = "support@alocity.com" }]
+keywords = ["alocity", "access control", "ftp", "integration", "credentials"]
+
+dependencies = [
+    "requests>=2.31",
+    "python-dateutil>=2.9",
+    "qrcode>=7.4",
+    "Pillow>=10.0",
+    "paramiko>=3.4",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.6"]
+windows = ["pywin32>=306"]
+build = ["pyinstaller>=6.5"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0"]
+
+[project.scripts]
+alocity-link = "alocity_link.cli:main"
+alocity-link-mock = "alocity_link.tools.mock_alocity:main"
+
+[project.gui-scripts]
+alocity-link-gui = "alocity_link.gui.main:launch"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+alocity_link = [
+    "branding/assets/*",
+    "service/*.ps1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

@@ -1,0 +1,213 @@
+# Alocity Link
+
+**Resident sync and credential automation for the Alocity access-control platform.**
+
+Alocity Link keeps a property's resident list and Alocity in step automatically, so nobody
+re-types a resident into a second system. It collects the resident export — from FTP, FTPS,
+SFTP or a watched folder — works out who is new and who has left, and drives everything
+Alocity needs through the Integration Management API: user creation, access-group
+assignment, selfie invitations and mobile credentials.
+
+It runs unattended as a Windows Service, and ships with a desktop application for the
+things a log file cannot tell you: what it is doing right now, when the next invitations go
+out, whether the service is healthy, and what every setting means.
+
+Built from the Williams Island Link proof of concept (spec v5, August 2026), whose engine
+was verified end to end against the live Alocity API.
+
+---
+
+## What you get
+
+| | |
+| --- | --- |
+| **`AlocityLink.exe`** | The desktop application — dashboard, settings, service control, residents, logs, API console, QR tools |
+| **`AlocityLinkService.exe`** | The Windows Service body: starts at boot, restarts itself after a crash or power cut |
+| **`alocity-link.exe`** | The command line — `run`, `check`, `preview`, `qr`, `api`, `service`, `status` |
+
+Deploying is copying a folder. Nothing is installed system-wide on the customer's machine;
+there is no build step and no dependency resolution there.
+
+## The desktop application
+
+**Dashboard** — engine state, mode, residents tracked, what is still pending, and a live
+countdown to every scheduled moment: the next file poll, the selfie sweep, the credential
+sweep, the scheduled cycle and the daily digest. Plus the last cycle in full, a thirty-day
+activity chart, and a live event feed. Manual buttons run a preview (which never writes), a
+cycle, either sweep, or a connection test.
+
+**Service** — is it installed, is it running, what process id, what start type, what
+recovery policy, and when did its heartbeat last land. Install, start, stop, restart and
+uninstall from here, with an elevation prompt when the application is not running as
+administrator. Below that, the timeline: every cycle, sweep and resident action this
+installation has recorded, including the exact moment each invitation went out.
+
+**Settings** — every value in `config.json`, generated from the schema, so nothing can be
+missing. Each setting carries its own explanation, the right kind of editor, live
+validation, and a note about whether it needs a service restart. There is a raw JSON tab
+for the whole file at once, a backup taken on every save with one-click restore, and
+buttons that prove the Alocity connection, the vendor feed and the alert channels work.
+
+**Residents** — everyone this integration provisioned, what is still pending for each, and
+their history. Load the Alocity directory on top to fill in names and reveal anyone who
+exists in Alocity but was never created from here. Re-send an invitation or issue a
+credential for one person, and export the lot to CSV.
+
+**Logs** — the activity log tailed live, filtered by level, searchable, with rotation
+generations available from a dropdown.
+
+**API console** — one Alocity endpoint at a time, showing the exact request and response.
+Read-only calls run immediately; anything that writes asks first. Built so the evidence for
+a support ticket is one click away.
+
+**Tools** — member-number QR credentials (single, batch, printable contact sheet, CSV
+manifest) and housekeeping: state inspection, backups, history pruning and exports.
+
+## Beyond the proof of concept
+
+Everything the specification described is here, plus:
+
+- **FTPS and SFTP** alongside FTP and the watched folder, with a connection test.
+- **A truncated-export guard.** The realistic deletion risk is not a resident who moved out —
+  it is a short file. A cycle refuses to delete when an export suddenly makes too much of the
+  directory look departed, when it falls below a plausible size, or when it exceeds a
+  per-cycle ceiling.
+- **Dry-run leaves the export unprocessed**, so switching to live picks up the same file for
+  real instead of skipping it as already seen.
+- **Alerting** — webhook (Teams and Slack understood natively) or SMTP, on cycle failure,
+  authentication failure, and a feed that has gone quiet. Plus an optional daily digest.
+- **A status endpoint** on localhost with `/health`, `/status` and Prometheus `/metrics`.
+- **Run history** in SQLite: every cycle and every per-resident action, behind the dashboard
+  chart, the timeline and the CSV exports.
+- **Member-number QR credentials** — generated and printable today. Only the Alocity field
+  name is still outstanding, and that is one setting.
+- **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
+  touching a live account.
+- **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.
+- **191 automated tests**, fully mocked, safe to run anywhere.
+
+## Quick start (from source)
+
+```bash
+pip install -r requirements.txt
+
+export PYTHONPATH=src
+python -m alocity_link.cli init          # writes config.json and config.example.json
+python -m alocity_link.cli gui           # open the desktop application
+```
+
+Try it end to end without an Alocity account:
+
+```bash
+python -m alocity_link.tools.mock_alocity --port 8901 --seed 50
+# then point alocity_api.base_url at http://127.0.0.1:8901/v1/integration-management
+python -m alocity_link.cli preview       # reconcile the sample export, write nothing
+python -m alocity_link.cli run --once --live
+```
+
+## Quick start (Windows release)
+
+```powershell
+.\build\build_windows.ps1 -Zip           # produces dist\AlocityLink\
+iscc build\installer.iss                 # optional: a single-file installer
+```
+
+On the target machine:
+
+```powershell
+# 1. Copy the folder, e.g. to C:\AlocityLink
+# 2. Fill in Settings in AlocityLink.exe (or edit config.json)
+.\alocity-link.exe check                 # proves the feed, the API, and the access group
+.\alocity-link.exe --once --dry-run      # a safe preview of a real cycle
+.\alocity-link.exe --once --live --limit 1   # one real resident — use your own details
+# 3. Set execution_mode.mode to "live", then install the service from the Service tab
+```
+
+## Command line
+
+```
+alocity-link --once --dry-run              safe single cycle, no writes
+alocity-link --once --dry-run --limit 5    same, first 5 net-new residents only
+alocity-link --once --live --limit 5       LIVE: creates up to 5 real users
+alocity-link --live                        LIVE: persistent loop, unbounded
+alocity-link                               whatever config.json says
+
+alocity-link check                         validate the configuration and prove connectivity
+alocity-link preview                       reconcile the waiting export, print what would happen
+alocity-link api                           the interactive endpoint tester
+alocity-link qr 075235 075235A             generate member-number QR credentials
+alocity-link service install|start|stop|restart|uninstall|status
+alocity-link status                        print the live runtime status as JSON
+alocity-link gui                           open the desktop application
+```
+
+## Safety
+
+The application ships in **dry-run mode**. In dry-run it authenticates for real and reads
+the real Alocity directory — so the numbers it reports are genuine — but it never sends a
+single write. No user is created, no invitation is emailed or texted, no credential is
+issued, and nothing is deleted. Going live is one setting and a service restart.
+
+Deletion sits behind two independent switches, both closed in the shipped configuration,
+plus a per-cycle ceiling and the truncated-export guards. There is also a confirmed
+Alocity-side defect that makes deletion difficult to undo cleanly — see
+[docs/API_REFERENCE.md](docs/API_REFERENCE.md#known-issues).
+
+## Layout
+
+```
+alocity_link/
+├─ src/alocity_link/
+│  ├─ config.py            loads and validates config.json, failing fast and specifically
+│  ├─ schema.py            every setting: type, default, help, validation — one source of truth
+│  ├─ alocity_client.py    the only module that talks to api.alocity.com
+│  ├─ vendor_source.py     FTP/FTPS/SFTP/folder, CSV parsing, phone normalization
+│  ├─ reconciliation.py    the three-way diff (a pure function)
+│  ├─ provisioning.py      the diff turned into API calls; the dry-run guard
+│  ├─ scheduler.py         one cycle, and the persistent daily loop
+│  ├─ state_store.py       durable state + the single-instance lock
+│  ├─ runtime.py           the heartbeat file the desktop application reads
+│  ├─ history.py           run history and the audit trail (SQLite)
+│  ├─ notifications.py     webhook and SMTP alerting, and the daily digest
+│  ├─ status_server.py     /health, /status, /metrics on localhost
+│  ├─ qr.py                member-number QR credentials
+│  ├─ cli.py               the command line
+│  ├─ gui/                 the desktop application (PySide6)
+│  ├─ service/             the Windows Service wrapper and its install scripts
+│  ├─ branding/            palette and the generated application icon
+│  └─ tools/               the API tester and the mock Alocity API
+├─ tests/                  191 tests, fully mocked
+├─ build/                  PyInstaller spec, build script, Inno Setup installer
+├─ docs/                   installation, configuration, operations, developer, API
+└─ sample_data/            a sample vendor export
+```
+
+### The two rules that keep it small
+
+**One door to Alocity.** Nothing outside `alocity_client.py` calls api.alocity.com. That is
+what keeps authentication, retries, rate limiting and the response envelope in one place.
+
+**One door to state.** Nothing outside `state_store.py` reads or writes `state.json`. That
+is what keeps crash-safety and the single-instance lock in one place.
+
+## Branding
+
+The application icon is generated from vector instructions in
+`src/alocity_link/branding/generate_icon.py`, so the build has no binary asset it cannot
+reproduce. To use Alocity's official artwork instead, drop the file in as
+`<installation>/branding/alocity.ico` (or `.png`) — it is picked up at next launch, in
+preference to the generated mark, with nothing to rebuild.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [docs/INSTALL.md](docs/INSTALL.md) | Building the release, installing on site, the go-live checklist |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting, generated from the schema |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Day-to-day operation, monitoring, troubleshooting |
+| [docs/API_REFERENCE.md](docs/API_REFERENCE.md) | The Alocity endpoints as used, the retry ladder, known issues |
+| [docs/DEVELOPER.md](docs/DEVELOPER.md) | Architecture, testing, and how to extend it |
+
+---
+
+Questions, or something that looks wrong: **Brian Hyde**, Alocity.
