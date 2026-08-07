@@ -62,7 +62,7 @@ def sample_csv() -> str:
 @pytest.fixture
 def export_file(home: Path) -> Path:
     target = home / "sample_data" / "WI_EXPORT_20260806.csv"
-    target.write_text(SAMPLE_CSV, encoding="utf-8")
+    target.write_bytes(SAMPLE_CSV.encode("utf-8"))
     return target
 
 

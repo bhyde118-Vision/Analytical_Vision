@@ -58,7 +58,9 @@ def ftp_server(home, tmp_path):
 
 @pytest.fixture
 def ftp_config(config, ftp_server, sample_csv):
-    (ftp_server["incoming"] / "WI_EXPORT_20260806.csv").write_text(sample_csv, encoding="utf-8")
+    # write_bytes, not write_text: on Windows text mode turns every \n into \r\n, so the
+    # file on the server would not be the string this test then compares against.
+    (ftp_server["incoming"] / "WI_EXPORT_20260806.csv").write_bytes(sample_csv.encode("utf-8"))
 
     set_value(config, "vendor_source.mode", "ftp")
     set_value(config, "vendor_source.ftp.host", "127.0.0.1")
@@ -102,8 +104,10 @@ def test_the_newest_file_comes_first(ftp_config, ftp_server):
 
 
 def test_it_retrieves_the_file_intact(ftp_config, sample_csv):
+    """Byte for byte — an ASCII-mode transfer would rewrite the line endings."""
     data = source_from_config(ftp_config).read_file("WI_EXPORT_20260806.csv")
-    assert data.decode("utf-8") == sample_csv
+    assert data == sample_csv.encode("utf-8")
+    assert b"\r\n" not in data
 
 
 def test_a_file_with_a_byte_order_mark_survives_the_transfer(ftp_config, ftp_server):
