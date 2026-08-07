@@ -59,8 +59,8 @@ OPEN_ITEMS = [
      "documentation defines none. A resident created after hours waits for the next window; "
      "'Enroll immediately' in Settings switches that behaviour if it is not what is wanted."),
     ("#2", "Vendor FTP connection details", "READY, AWAITING CREDENTIALS",
-     "FTP, FTPS and SFTP are all implemented and testable from Settings → Backups & tests. "
-     "Fill in the host, port and credentials, switch the source, and press Test the vendor feed."),
+     "FTP, FTPS and SFTP are all implemented and testable from the Vendor feed screen. "
+     "Fill in the host, port and credentials, switch the source, and press Test the connection."),
     ("#3", "Alocity authentication and token expiry", "RESOLVED",
      "A static access key is exchanged for a short-lived bearer token at startup, with "
      "automatic re-authentication on a 401."),

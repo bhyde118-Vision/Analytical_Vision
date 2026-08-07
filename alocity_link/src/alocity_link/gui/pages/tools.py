@@ -47,10 +47,10 @@ class ToolsPage(QWidget):
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(12)
 
-        tabs = QTabWidget()
-        tabs.addTab(self._build_qr_tab(), "QR credentials")
-        tabs.addTab(self._build_maintenance_tab(), "Maintenance")
-        layout.addWidget(tabs, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_qr_tab(), "QR credentials")
+        self.tabs.addTab(self._build_maintenance_tab(), "Maintenance")
+        layout.addWidget(self.tabs, 1)
 
     # --------------------------------------------------------------------- QR
     def _build_qr_tab(self) -> QWidget:
@@ -86,7 +86,10 @@ class ToolsPage(QWidget):
         self.credential_view = QPlainTextEdit()
         self.credential_view.setReadOnly(True)
         self.credential_view.setFont(mono_font(9))
-        self.credential_view.setMaximumHeight(120)
+        # Six lines, one of which wraps: anything shorter hides the line that says what
+        # the QR actually encodes, which is the whole point of the panel.
+        self.credential_view.setMinimumHeight(150)
+        self.credential_view.setMaximumHeight(170)
         self.credential_view.setPlaceholderText(
             "The card number in every form — decimal, hex and binary — so it can be checked "
             "against what a reader expects."

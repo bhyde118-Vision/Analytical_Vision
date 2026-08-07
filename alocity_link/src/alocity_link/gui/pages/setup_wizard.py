@@ -21,11 +21,13 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -159,12 +161,25 @@ class SetupWizard(QDialog):
 
     # ------------------------------------------------------------------- steps
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(0, 0, 0, 0)
+        """One step, inside a scroll area.
+
+        The vendor step is taller than a small laptop screen once the column-mapping table
+        is on it. Without this, Qt squeezes the widgets past their minimum heights and they
+        draw on top of one another rather than scrolling.
+        """
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+
+        body = QWidget()
+        body.setObjectName("Transparent")
+        scroll.setWidget(body)
+
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 12, 0)
         layout.setSpacing(10)
         layout.addWidget(section_title(title, description))
-        return page, layout
+        return scroll, layout
 
     def _step_welcome(self) -> QWidget:
         page, layout = self._page(

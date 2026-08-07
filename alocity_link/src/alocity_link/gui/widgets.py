@@ -90,6 +90,9 @@ class StatCard(QFrame):
 
         self._title = QLabel(title.upper())
         self._title.setObjectName("CardTitle")
+        # Six cards across a 1360px window leaves under 200px each; without this, a title
+        # as ordinary as "Residents tracked" is silently cut off mid-word.
+        self._title.setWordWrap(True)
         self._value = QLabel(value)
         self._value.setObjectName("CardValue")
         self._caption = QLabel(caption)

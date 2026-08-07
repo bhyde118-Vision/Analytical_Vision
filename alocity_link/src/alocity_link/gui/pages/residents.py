@@ -48,6 +48,9 @@ FILTERS = (
 
 COLUMNS = ("Email", "Name", "Alocity id", "Provisioned", "Selfie", "Credential", "Member #", "Last error")
 
+#: Starting widths, in the order above. The last column takes whatever is left over.
+COLUMN_WIDTHS = (250, 150, 140, 135, 100, 100, 90, 240)
+
 
 class ResidentsPage(QWidget):
     title = "Residents"
@@ -119,9 +122,13 @@ class ResidentsPage(QWidget):
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
         header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
-        for index in range(1, len(COLUMNS)):
-            header.setSectionResizeMode(index, QHeaderView.ResizeToContents)
+        # Sized rather than fitted to content: an Alocity id is a 36-character UUID, and
+        # letting it size itself squeezes the email address — the one column anyone reads —
+        # down to three letters and an ellipsis. Every column stays draggable.
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        for index, width in enumerate(COLUMN_WIDTHS):
+            self.table.setColumnWidth(index, width)
+        header.setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -350,6 +357,9 @@ class ResidentsPage(QWidget):
                 f"{action.get('kind', ''):<16} {action.get('message', '')}"
             )
         self.detail.appendPlainText("\n".join(lines))
+        # Appending scrolls to the end, which hides the identity lines the panel opens
+        # with. The top is what someone selected the row to read.
+        self.detail.verticalScrollBar().setValue(0)
 
     # ----------------------------------------------------------------- actions
     def _manual_action(self, what: str) -> None:
