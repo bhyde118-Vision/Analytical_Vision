@@ -26,6 +26,7 @@ def test_it_covers_the_behaviours_that_matter():
         "User creation",
         "Access group assignment",
         "Phone normalization",
+        "Timezone database",
         "Selfie invitations",
         "Mobile credentials",
         "Idempotency",

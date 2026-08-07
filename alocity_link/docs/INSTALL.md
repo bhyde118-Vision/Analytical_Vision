@@ -84,7 +84,7 @@ optionally registers the Windows Service.
    ```powershell
    .\alocity-link.exe verify
    ```
-   Nineteen checks in about a second: a throwaway installation, a built-in mock Alocity
+   Twenty checks in about a second: a throwaway installation, a built-in mock Alocity
    API, and a full dry run and live run through the pipeline. Nothing real is touched. Also
    on the Tools tab, under Maintenance.
 
@@ -123,7 +123,7 @@ optionally registers the Windows Service.
 
 | | Step | Confirms |
 | --- | --- | --- |
-| 1 | `alocity-link verify` passes all 19 checks | The installation itself is sound |
+| 1 | `alocity-link verify` passes all 20 checks | The installation itself is sound |
 | 2 | `alocity-link check` succeeds | The access key is valid, the feed is reachable, the group resolves |
 | 3 | `--once --dry-run` reconciliation counts look plausible | The column map matches the real export |
 | 4 | Skipped-row count is zero, or understood | The export is clean, or the exceptions are known |

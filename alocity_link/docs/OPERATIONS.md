@@ -116,7 +116,7 @@ twice and nobody is skipped.
 | Who is still pending? | **Residents**, filtered to "Awaiting a selfie invitation" or "Awaiting a mobile credential". |
 | Change a setting | **Settings**, **Vendor feed** or **Column mapping**, then Save. A running service picks the change up on its next poll — no restart, no reinstall, no code change. |
 | Stop it | **Service** tab → Stop, or `Stop-Service AlocityLink`. |
-| Is the installation itself sound? | `alocity-link verify` — 19 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
+| Is the installation itself sound? | `alocity-link verify` — 20 checks against a built-in mock, touching nothing real. Also on the Tools tab. |
 | Investigate an API problem | The **API console**, or `api_tester.bat`. Both show the exact raw request and response. |
 
 ### Monitoring from something else

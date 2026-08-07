@@ -15,19 +15,23 @@ Run from the repository root; the result lands in dist/AlocityLink/.
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent          # noqa: F821 - injected by PyInstaller
 SRC = ROOT / "src"
 ICON = SRC / "alocity_link" / "branding" / "assets" / "alocity_link.ico"
 
 DATAS = [
+    # The IANA database itself, not merely the tzdata package: Windows has no system copy,
+    # and without it every schedule silently falls back to UTC.
+    *collect_data_files("tzdata"),
     (str(SRC / "alocity_link" / "branding" / "assets"), "alocity_link/branding/assets"),
     (str(SRC / "alocity_link" / "service" / "install_service.ps1"), "alocity_link/service"),
     (str(SRC / "alocity_link" / "service" / "uninstall_service.ps1"), "alocity_link/service"),
 ]
 
 HIDDEN = [
+    "tzdata",
     "alocity_link.gui.main",
     "alocity_link.service.windows_service",
     "alocity_link.tools.api_tester",

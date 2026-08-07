@@ -18,11 +18,12 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
 from . import __version__, paths
-from .schema import default_config, set_value
+from .schema import default_config, get_value, set_value
 
 SAMPLE_EXPORT = """member#,surname,given name,phone,alt.phone,email addr
 052634,Doe,Jane,954-893-2884,305-555-0110,jane.doe@selftest.invalid
@@ -31,6 +32,16 @@ SAMPLE_EXPORT = """member#,surname,given name,phone,alt.phone,email addr
 075241,Silva,Mateus,954-555-0122,,
 075242,,Priya,954-555-0111,,priya@selftest.invalid
 """
+
+
+def _format_offset(offset: timedelta | None) -> str:
+    """"-05:00" from a UTC offset, for the timezone check's detail line."""
+    if offset is None:  # pragma: no cover - a resolved zone always has one
+        return "?"
+    total = int(offset.total_seconds())
+    sign = "-" if total < 0 else "+"
+    hours, minutes = divmod(abs(total) // 60, 60)
+    return f"{sign}{hours:02d}:{minutes:02d}"
 
 
 @dataclass
@@ -108,6 +119,23 @@ def run_self_test(*, on_step: Callable[[Check], None] | None = None) -> SelfTest
         errors = [issue for issue in validate(config) if issue.is_error]
         record("Configuration", not errors,
                "valid" if not errors else "; ".join(f"{i.path}: {i.message}" for i in errors))
+
+        # ---- 3b. the timezone database --------------------------------------------
+        # Windows ships no IANA database, so a packaged build that forgot to carry one
+        # resolves every zone to UTC and fires the 08:10 sweep at 04:10 local. That is
+        # silent by nature: nothing errors, the times are simply wrong every day.
+        from zoneinfo import ZoneInfo
+
+        wanted = str(get_value(config, "timezone", "UTC") or "UTC")
+        try:
+            resolved = ZoneInfo(wanted)
+            offset = datetime.now(resolved).utcoffset()
+            record("Timezone database", True,
+                   f"{wanted} resolved, currently UTC{_format_offset(offset)}")
+        except Exception as exc:
+            record("Timezone database", False,
+                   f"{wanted} could not be resolved ({exc}). On Windows install the "
+                   f"'tzdata' package — every schedule would otherwise run on UTC.")
         if errors:
             return result
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -166,3 +167,45 @@ def test_redaction_masks_every_secret(config):
     masked = redacted(config)
     assert "test-access-key" not in json.dumps(masked)
     assert "hunter2hunter2" not in json.dumps(masked)
+
+
+# ------------------------------------------------------------------- the timezone database
+
+def test_an_unresolvable_timezone_falls_back_to_utc_and_says_so(config, home, caplog):
+    """Windows ships no IANA database. Falling back silently means every sweep fires at
+    the wrong local time, every day, with nothing in the log to explain it."""
+    import logging
+
+    from alocity_link import config as config_module
+
+    config_module._WARNED_TIMEZONES.clear()
+    set_value(config, "timezone", "Nowhere/Atlantis")
+
+    with caplog.at_level(logging.ERROR):
+        zone = config_module.tz(config)
+
+    assert zone.utcoffset(None) == timedelta(0)
+    assert "Falling back to UTC" in caplog.text
+    assert "tzdata" in caplog.text
+
+
+def test_it_complains_about_the_timezone_only_once(config, home, caplog):
+    import logging
+
+    from alocity_link import config as config_module
+
+    config_module._WARNED_TIMEZONES.clear()
+    set_value(config, "timezone", "Nowhere/Atlantis")
+
+    with caplog.at_level(logging.ERROR):
+        for _ in range(5):
+            config_module.tz(config)
+
+    assert caplog.text.count("Falling back to UTC") == 1
+
+
+def test_a_real_timezone_is_returned_unchanged(config, home):
+    from alocity_link.config import tz
+
+    set_value(config, "timezone", "America/New_York")
+    assert str(tz(config)) == "America/New_York"

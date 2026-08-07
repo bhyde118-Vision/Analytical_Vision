@@ -147,7 +147,7 @@ Everything the specification described is here, plus:
 - **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
   touching a live account.
 - **A built-in self-test** — `alocity-link verify` drives a complete dry run and live run
-  through a throwaway installation against that mock, in about a second. Nineteen checks,
+  through a throwaway installation against that mock, in about a second. Twenty checks,
   nothing real read or written. If it passes, everything except the customer's own
   credentials and connectivity is known good.
 - **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.

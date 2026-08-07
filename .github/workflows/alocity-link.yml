@@ -53,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests python-dateutil qrcode Pillow paramiko PySide6 pytest pytest-cov pyftpdlib
+          pip install -r requirements.txt PySide6 pytest pytest-cov pyftpdlib
 
       - name: Run the unit tests
         env:
@@ -109,6 +109,12 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: ./dist/AlocityLink/alocity-link.exe --home ${{ runner.temp }}/alocity-home init
+
+      # The packaged self-test, against the packaged build. It drives a complete dry run
+      # and live run through the bundled mock, and includes the timezone check — which is
+      # the one thing PyInstaller can silently leave out of a Windows folder.
+      - name: Self-test the packaged build
+        run: ./dist/AlocityLink/alocity-link.exe --home ${{ runner.temp }}/alocity-home verify
 
       - name: Build the installer
         if: github.event_name != 'workflow_dispatch' || inputs.build_installer

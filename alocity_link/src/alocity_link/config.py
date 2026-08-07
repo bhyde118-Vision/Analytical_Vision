@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import paths
 from .errors import ConfigError
+from .logging_setup import get_logger
 from .schema import (
     INTERNAL_FIELDS,
     TIME_PATTERN,
@@ -35,7 +36,12 @@ from .schema import (
     set_value,
 )
 
+logger = get_logger("config")
+
 PLACEHOLDERS = {"", "REPLACE_ME", "CHANGE_ME", "TODO", "<your access key>"}
+
+#: Timezones already complained about, so a per-cycle lookup does not fill the log.
+_WARNED_TIMEZONES: set[str] = set()
 
 ERROR = "error"
 WARNING = "warning"
@@ -262,6 +268,15 @@ def _validate_api(config: dict[str, Any], add) -> None:
         )
 
 
+def _tz_database_missing() -> bool:
+    """True when zoneinfo cannot resolve even UTC, which means there is no database."""
+    try:
+        ZoneInfo("UTC")
+    except Exception:
+        return True
+    return False
+
+
 def _validate_schedule(config: dict[str, Any], add) -> None:
     tz_name = str(get_value(config, "timezone", "") or "")
     if not tz_name:
@@ -270,7 +285,17 @@ def _validate_schedule(config: dict[str, Any], add) -> None:
         try:
             ZoneInfo(tz_name)
         except (ZoneInfoNotFoundError, ValueError, KeyError):
-            add(Issue(ERROR, "timezone", f"'{tz_name}' is not a known IANA timezone name."))
+            # A missing database looks exactly like a mistyped zone name, and sends whoever
+            # reads this hunting for a spelling error that is not there.
+            if _tz_database_missing():
+                add(Issue(
+                    ERROR, "timezone",
+                    f"'{tz_name}' cannot be resolved because this machine has no IANA "
+                    f"timezone database. Windows ships none — install the 'tzdata' package "
+                    f"(it is in requirements.txt).",
+                ))
+            else:
+                add(Issue(ERROR, "timezone", f"'{tz_name}' is not a known IANA timezone name."))
 
     for path in (
         "scheduled_time",
@@ -527,12 +552,26 @@ def is_live(config: dict[str, Any]) -> bool:
     return str(get_value(config, "execution_mode.mode", "dry_run")).lower() == "live"
 
 
-def tz(config: dict[str, Any]) -> ZoneInfo:
-    """The configured timezone, falling back to UTC rather than crashing a running service."""
+def tz(config: dict[str, Any]) -> Any:
+    """The configured timezone, falling back to UTC rather than crashing a running service.
+
+    The fallback says so, loudly and once. Every schedule in the product is evaluated in
+    this zone, so a silent drop to UTC does not look like a fault — it looks like the
+    08:10 selfie sweep going out at 04:10 in Florida, every day, until somebody notices.
+    """
+    name = str(get_value(config, "timezone", "UTC") or "UTC")
     try:
-        return ZoneInfo(str(get_value(config, "timezone", "UTC")))
-    except Exception:  # pragma: no cover - defensive
-        return ZoneInfo("UTC")
+        return ZoneInfo(name)
+    except Exception as exc:
+        if name not in _WARNED_TIMEZONES:
+            _WARNED_TIMEZONES.add(name)
+            logger.error(
+                "Timezone '%s' could not be resolved (%s). Falling back to UTC, so every "
+                "schedule will fire at the wrong local time. On Windows this means the "
+                "'tzdata' package is missing — reinstall from requirements.txt.",
+                name, exc,
+            )
+        return timezone.utc
 
 
 def customer_name(config: dict[str, Any]) -> str:

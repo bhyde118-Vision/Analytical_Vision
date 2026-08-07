@@ -604,7 +604,7 @@ without a code change.
 
 **Self-test** builds a throwaway installation, starts a built-in mock Alocity API, and
 drives a complete dry run and live run through it — ingestion, reconciliation, user
-creation, both sweeps, idempotency and state. Nineteen checks, nothing real read or written.
+creation, both sweeps, idempotency and state. Twenty checks, nothing real read or written.
 If it passes, everything except your own credentials and connectivity is known good. This is
 the first thing to run on a machine that is behaving strangely.
 
