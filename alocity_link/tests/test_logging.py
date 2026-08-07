@@ -196,3 +196,67 @@ def test_an_idle_poll_logs_nothing(wired, home):
         after = len(read_log(wired))
 
     assert after == before
+
+
+# ------------------------------------------------- expected conditions are not crashes
+
+def test_a_known_problem_reaches_the_screen_without_a_stack_trace(config, home):
+    """A fresh install has no export yet. That is an ordinary state, not a defect."""
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+
+    from PySide6.QtWidgets import QApplication
+
+    from alocity_link.errors import VendorSourceError
+    from alocity_link.gui.engine_bridge import Task
+
+    app = QApplication.instance() or QApplication([])
+    setup_logging(config, console=False, force=True)
+
+    seen: list[str] = []
+    task = Task(lambda: (_ for _ in ()).throw(VendorSourceError("Nothing matches *.csv")))
+    task.signals.failed.connect(seen.append)
+    task.run()
+    app.processEvents()
+    logging.shutdown()
+
+    assert seen == ["Nothing matches *.csv"]
+    assert "Traceback" not in "\n".join(read_log(config))
+
+
+def test_an_unexpected_failure_still_gets_its_stack_trace(config, home):
+    """The point is not to swallow bugs — only to stop ordinary states looking like them."""
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+
+    from PySide6.QtWidgets import QApplication
+
+    from alocity_link.gui.engine_bridge import Task
+
+    app = QApplication.instance() or QApplication([])
+    setup_logging(config, console=False, force=True)
+
+    seen: list[str] = []
+    task = Task(lambda: 1 / 0)
+    task.signals.failed.connect(seen.append)
+    task.run()
+    app.processEvents()
+    logging.shutdown()
+
+    assert seen and "ZeroDivisionError" in seen[0]
+    assert "Traceback" in "\n".join(read_log(config))
+
+
+def test_the_pages_raise_handled_errors_for_missing_files():
+    """Both screens that read the export must report, not crash, when there is none."""
+    import inspect
+
+    from alocity_link.gui.pages import mapping, tools
+
+    for module in (mapping, tools):
+        source = inspect.getsource(module)
+        assert "raise RuntimeError" not in source, module.__name__

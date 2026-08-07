@@ -267,13 +267,14 @@ class MappingPage(QWidget):
         config = self.context.config
 
         def work() -> dict[str, Any]:
+            from ...errors import VendorSourceError
             from ...vendor_source import detect_delimiter, source_from_config
 
             source = source_from_config(config)
             pattern = str(get_value(config, "vendor_source.file_pattern", "*.csv"))
             files = source.list_files(pattern)
             if not files:
-                raise RuntimeError(
+                raise VendorSourceError(
                     f"Nothing at {source.description} matches {pattern}. Check the Vendor feed page."
                 )
 

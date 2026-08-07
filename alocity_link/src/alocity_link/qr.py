@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from . import paths
+from .errors import AlocityLinkError
 from .logging_setup import get_logger
 from .models import VendorRecord
 from .schema import get_value
@@ -42,7 +43,7 @@ class QrResult:
 def render_qr_image(text: str, *, box_size: int = 8, border: int = 2):
     """Render one QR as a PIL image. Raises if the QR library is unavailable."""
     if not QR_AVAILABLE:  # pragma: no cover - packaging guard
-        raise RuntimeError(
+        raise AlocityLinkError(
             "QR generation needs the 'qrcode' package, which is not installed in this build."
         )
     code = qrcode.QRCode(version=None, error_correction=ERROR_CORRECT_M,

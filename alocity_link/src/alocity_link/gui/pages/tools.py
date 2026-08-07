@@ -211,6 +211,7 @@ class ToolsPage(QWidget):
                     lambda message: self.qr_status.setText(message))
 
     def _read_export_numbers(self) -> list[str]:
+        from ...errors import VendorSourceError
         from ...vendor_source import parse_export, source_from_config
 
         config = self.context.config
@@ -218,10 +219,10 @@ class ToolsPage(QWidget):
         pattern = str(get_value(config, "vendor_source.file_pattern", "*.csv"))
         files = source.list_files(pattern)
         if not files:
-            raise RuntimeError(f"No file at the vendor source matches {pattern}.")
+            raise VendorSourceError(f"No file at the vendor source matches {pattern}.")
 
         if not bool(get_value(config, "member_number.enabled", False)):
-            raise RuntimeError(
+            raise VendorSourceError(
                 "Member numbers are not being read. Turn on Settings → Member number & QR → "
                 "'Read the member number from the export' and map a column to member_number."
             )
