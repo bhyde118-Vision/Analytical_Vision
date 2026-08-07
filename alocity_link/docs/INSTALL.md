@@ -80,33 +80,41 @@ optionally registers the Windows Service.
    - `vendor_source` — the feed and its column mapping
    - `enrollment_timing` — when residents are contacted
    - `timezone` — must match where this machine actually is
-3. **Prove the connections** — Settings → Backups and tests, or from a console:
+3. **Prove the installation itself works**, before any credential is involved:
+   ```powershell
+   .\alocity-link.exe verify
+   ```
+   Nineteen checks in about a second: a throwaway installation, a built-in mock Alocity
+   API, and a full dry run and live run through the pipeline. Nothing real is touched. Also
+   on the Tools tab, under Maintenance.
+
+4. **Prove the connections** — Settings → Backups and tests, or from a console:
    ```powershell
    .\alocity-link.exe check
    ```
-4. **Dry-run one cycle**:
+5. **Dry-run one cycle**:
    ```powershell
    .\alocity-link.exe --once --dry-run
    ```
    Confirm it authenticates and that the reconciliation numbers look plausible.
-5. **Do one small live run**, pointed at a test file containing your own contact details so
+6. **Do one small live run**, pointed at a test file containing your own contact details so
    any real invitation lands on you:
    ```powershell
    .\alocity-link.exe --once --live --limit 1
    ```
-6. **Set `execution_mode.mode` to `"live"`** once step 5 looks right.
-7. **Install the service** — the Service tab, or from an elevated PowerShell:
+7. **Set `execution_mode.mode` to `"live"`** once step 5 looks right.
+8. **Install the service** — the Service tab, or from an elevated PowerShell:
    ```powershell
    .\service\install_service.ps1
    ```
    This registers `AlocityLink`, sets it to start at boot, configures it to restart itself
    up to three times sixty seconds apart after a failure, pins the installation folder into
    the service entry, and starts it.
-8. **Verify**:
+9. **Verify**:
    ```powershell
    sc.exe query AlocityLink        # should report STATE : 4  RUNNING
    ```
-9. **Reboot the machine** and confirm it comes back on its own. The power-loss requirement
+10. **Reboot the machine** and confirm it comes back on its own. The power-loss requirement
    is only genuinely met once this has been seen, not merely configured.
 
 ---
@@ -115,7 +123,7 @@ optionally registers the Windows Service.
 
 | | Step | Confirms |
 | --- | --- | --- |
-| 1 | Unit tests pass on the target machine | The build is sound |
+| 1 | `alocity-link verify` passes all 19 checks | The installation itself is sound |
 | 2 | `alocity-link check` succeeds | The access key is valid, the feed is reachable, the group resolves |
 | 3 | `--once --dry-run` reconciliation counts look plausible | The column map matches the real export |
 | 4 | Skipped-row count is zero, or understood | The export is clean, or the exceptions are known |

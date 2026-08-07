@@ -42,7 +42,6 @@ from ..widgets import (
     KeyValueGrid,
     card,
     format_timestamp,
-    relative_time,
     section_title,
 )
 

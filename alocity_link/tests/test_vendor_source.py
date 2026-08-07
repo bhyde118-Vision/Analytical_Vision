@@ -7,7 +7,6 @@ import pytest
 from alocity_link.errors import VendorSourceError
 from alocity_link.schema import set_value
 from alocity_link.vendor_source import (
-    LocalFolderSource,
     normalize_email,
     normalize_member_number,
     normalize_phone,

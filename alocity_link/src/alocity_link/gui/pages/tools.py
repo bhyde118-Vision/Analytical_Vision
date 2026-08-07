@@ -8,7 +8,6 @@ field on Create User should carry the number, and that is one setting away.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QPixmap
@@ -32,7 +31,7 @@ from ...schema import get_value
 from ...state_store import read_snapshot
 from ..context import AppContext
 from ..engine_bridge import Task
-from ..theme import mono_font
+from ..theme import colours, mono_font
 from ..widgets import Banner, card, section_title
 
 
@@ -236,6 +235,32 @@ class ToolsPage(QWidget):
         layout.setContentsMargins(0, 12, 12, 12)
         layout.setSpacing(14)
 
+        selftest_card, selftest_layout = card()
+        selftest_layout.addWidget(section_title(
+            "Self-test",
+            "Builds a throwaway installation, starts a built-in mock Alocity API, and drives "
+            "a complete dry run and live run through it — ingestion, reconciliation, user "
+            "creation, both sweeps, idempotency and state. Nothing real is read or written. "
+            "If this passes, everything except your own credentials and connectivity is "
+            "known good.",
+        ))
+
+        selftest_row = QHBoxLayout()
+        self.selftest_button = QPushButton("Run the self-test")
+        self.selftest_button.setObjectName("Primary")
+        self.selftest_button.clicked.connect(self._run_selftest)
+        selftest_row.addWidget(self.selftest_button)
+        selftest_row.addStretch(1)
+        selftest_layout.addLayout(selftest_row)
+
+        self.selftest_output = QPlainTextEdit()
+        self.selftest_output.setReadOnly(True)
+        self.selftest_output.setFont(mono_font(9))
+        self.selftest_output.setMaximumHeight(220)
+        self.selftest_output.setPlaceholderText("Not run yet.")
+        selftest_layout.addWidget(self.selftest_output)
+        layout.addWidget(selftest_card)
+
         state_card, state_layout = card()
         state_layout.addWidget(section_title(
             "State file",
@@ -409,6 +434,39 @@ class ToolsPage(QWidget):
             writer.writeheader()
             writer.writerows(rows)
         self.context.toast(f"Exported {len(rows)} cycle(s) to {target}.", "success")
+
+    def _run_selftest(self) -> None:
+        from ...selftest import run_self_test, summary_line
+
+        self.selftest_button.setEnabled(False)
+        self.selftest_output.setPlainText("Running…\n")
+
+        def work():
+            return run_self_test()
+
+        def done(result) -> None:
+            palette = colours(self.context.theme)
+            self.selftest_button.setEnabled(True)
+            self.selftest_output.clear()
+            for check in result.checks:
+                colour = palette["success"] if check.ok else palette["danger"]
+                mark = "PASS" if check.ok else "FAIL"
+                self.selftest_output.appendHtml(
+                    f'<span style="color:{colour}">{mark}</span>  '
+                    f'{check.name.ljust(40).replace(" ", "&nbsp;")}'
+                    f'<span style="color:{palette["text_muted"]}">{check.detail}</span>'
+                )
+            self.selftest_output.appendHtml(
+                f'<br><span style="color:{palette["success"] if result.ok else palette["danger"]}">'
+                f"{summary_line(result)}</span>"
+            )
+            self.context.toast(summary_line(result), "success" if result.ok else "danger")
+
+        def failed(message: str) -> None:
+            self.selftest_button.setEnabled(True)
+            self.selftest_output.setPlainText(message)
+
+        Task.submit(work, done, failed)
 
     def _open(self, path: Path) -> None:
         path.mkdir(parents=True, exist_ok=True)

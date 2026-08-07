@@ -23,7 +23,6 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from ftplib import FTP, FTP_TLS, all_errors as FTP_ERRORS
-from pathlib import Path
 from typing import Any, Iterable
 
 from . import paths

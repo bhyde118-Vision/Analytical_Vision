@@ -119,6 +119,24 @@ def setup_logging(
     return logger
 
 
+def reset() -> None:
+    """Drop every handler and forget that logging was configured.
+
+    Used by the self-test, which logs into a temporary folder that is then deleted: without
+    this, the application would keep a handler open on a directory that no longer exists.
+    """
+    global _configured
+
+    logger = logging.getLogger(LOGGER_NAME)
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:  # pragma: no cover - best effort
+            pass
+    _configured = False
+
+
 def add_handler(handler: logging.Handler) -> None:
     """Attach an extra handler — used by the desktop application's live log view."""
     logging.getLogger(LOGGER_NAME).addHandler(handler)

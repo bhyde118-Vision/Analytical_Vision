@@ -64,6 +64,10 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("--limit", type=int, default=25, help="How many residents to list.")
 
     subparsers.add_parser("api", help="Interactive Alocity endpoint tester.")
+    subparsers.add_parser(
+        "verify",
+        help="Self-test the whole pipeline against a built-in mock. Touches nothing real.",
+    )
 
     qr_parser = subparsers.add_parser("qr", help="Generate member-number QR credentials.")
     qr_parser.add_argument("numbers", nargs="*", help="Member numbers. Omit to read the waiting export.")
@@ -113,6 +117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _command_status()
         if command == "service":
             return _command_service(args.action)
+        if command == "verify":
+            return _command_verify()
 
         config = load_config(getattr(args, "config", None), validate_now=False)
         issues = validate(config)
@@ -344,6 +350,34 @@ def _command_status() -> int:
 
     print(json.dumps(runtime.read_status(), indent=2, default=str))
     return 0
+
+
+def _command_verify() -> int:
+    """Prove the installation itself works, before any real credentials exist."""
+    from .selftest import Check, run_self_test, summary_line
+
+    print(f"\n{APP_NAME} {__version__} — self-test")
+    print("  A throwaway installation, a built-in mock Alocity API, and a full run through")
+    print("  the pipeline. Nothing real is read or written.\n")
+
+    def show(check: Check) -> None:
+        mark = _colour("PASS", GREEN) if check.ok else _colour("FAIL", RED)
+        print(f"  {mark}  {check.name:<40}{check.detail}")
+
+    result = run_self_test(on_step=show)
+
+    print()
+    if result.ok:
+        print(_colour(f"  {summary_line(result)}", GREEN))
+        print("\n  Everything except your own credentials and connectivity is known good.")
+        print("  Next: alocity-link check   — proves the Alocity account and the vendor feed.\n")
+        return 0
+
+    print(_colour(f"  {summary_line(result)}", RED))
+    for check in result.failures:
+        print(f"    · {check.name}: {check.detail}")
+    print()
+    return 1
 
 
 def _command_init() -> int:

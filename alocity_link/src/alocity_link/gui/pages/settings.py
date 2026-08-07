@@ -11,7 +11,7 @@ typing, and a support call sometimes needs the whole file pasted in at once.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable
+from typing import Any
 
 from PySide6.QtCore import QTime, Qt, Signal
 from PySide6.QtWidgets import (
@@ -54,7 +54,6 @@ from ...schema import (
     PASSWORD,
     SECTIONS,
     STRING_LIST,
-    TEXT,
     TIME,
     TIMEZONE,
     Field,

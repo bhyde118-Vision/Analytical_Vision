@@ -6,7 +6,7 @@ import sys
 from typing import Any
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QIcon
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -39,7 +39,7 @@ from .pages.residents import ResidentsPage
 from .pages.service import ServicePage
 from .pages.settings import SettingsPage
 from .pages.tools import ToolsPage
-from .theme import app_icon, base_font, colours, logo_pixmap, stylesheet
+from .theme import app_icon, base_font, logo_pixmap, stylesheet
 from .widgets import Banner
 
 logger = get_logger("gui.main")

@@ -12,7 +12,7 @@ If a sweep fails, resident creation keeps working. Neither can block the other.
 from __future__ import annotations
 
 import threading
-from datetime import date, datetime, time as dtime, timedelta, timezone
+from datetime import datetime, time as dtime, timedelta, timezone
 from typing import Any, Callable
 
 from . import __version__, runtime

@@ -32,6 +32,7 @@ vendor export ──▶ vendor_source ──▶ reconciliation ──▶ provisi
 | `notifications.py` | Webhook and SMTP alerting, and the daily digest. |
 | `status_server.py` | `/health`, `/status`, `/metrics` on localhost. |
 | `qr.py` | Member-number QR credentials. |
+| `selftest.py` | The shipped self-test: a full pipeline run against the in-process mock, in a temporary root. |
 | `gui/` | The desktop application. Never calls Alocity directly — it goes through the same modules the service uses. |
 | `tools/` | The standalone API tester, and the mock Alocity API. |
 
@@ -92,7 +93,7 @@ the disk — the interface thread must never block. Take colours from
 
 ```bash
 pip install -r requirements.txt pytest pytest-cov
-PYTHONPATH=src pytest -q                       # 191 tests
+PYTHONPATH=src pytest -q                       # 209 tests
 PYTHONPATH=src pytest --cov=alocity_link       # with coverage
 QT_QPA_PLATFORM=offscreen PYTHONPATH=src pytest tests/test_gui.py
 ```
@@ -111,6 +112,8 @@ account, and each runs against a throwaway installation root, so nothing can rea
 | `test_provisioning.py` | The dry-run guard, per-resident isolation, the resurrected-record trap, the deletion ceilings |
 | `test_scheduler.py` | Every time rule, plus full cycles end to end against the mock API |
 | `test_misc.py` | History, events, the heartbeat, QR, notifications, the CLI |
+| `test_selftest.py` | The shipped self-test passes, covers what it claims, and leaves no trace |
+| `test_setup_wizard.py` | Column-map suggestion, and every wizard step |
 | `test_gui.py` | Every screen builds; the settings form round-trips every schema field |
 
 The end-to-end tests run against `tools/mock_alocity.py` over real HTTP — same envelope,

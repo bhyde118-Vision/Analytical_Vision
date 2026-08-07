@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ... import runtime
 from ...schema import get_value
 from ..context import AppContext
 from ..engine_bridge import Task
@@ -36,7 +35,6 @@ from ..widgets import (
     StatCard,
     card,
     format_timestamp,
-    relative_time,
     section_title,
 )
 

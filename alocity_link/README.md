@@ -23,7 +23,7 @@ was verified end to end against the live Alocity API.
 | --- | --- |
 | **`AlocityLink.exe`** | The desktop application — dashboard, settings, service control, residents, logs, API console, QR tools |
 | **`AlocityLinkService.exe`** | The Windows Service body: starts at boot, restarts itself after a crash or power cut |
-| **`alocity-link.exe`** | The command line — `run`, `check`, `preview`, `qr`, `api`, `service`, `status` |
+| **`alocity-link.exe`** | The command line — `run`, `verify`, `check`, `preview`, `qr`, `api`, `service`, `status` |
 
 Deploying is copying a folder. Nothing is installed system-wide on the customer's machine;
 there is no build step and no dependency resolution there.
@@ -101,8 +101,12 @@ Everything the specification described is here, plus:
   name is still outstanding, and that is one setting.
 - **A mock Alocity API** so the whole product can be demonstrated and rehearsed without
   touching a live account.
+- **A built-in self-test** — `alocity-link verify` drives a complete dry run and live run
+  through a throwaway installation against that mock, in about a second. Nineteen checks,
+  nothing real read or written. If it passes, everything except the customer's own
+  credentials and connectivity is known good.
 - **Immediate enrollment with quiet hours**, if waiting for the next morning is not wanted.
-- **191 automated tests**, fully mocked, safe to run anywhere.
+- **209 automated tests**, fully mocked, safe to run anywhere.
 
 ## Quick start (from source)
 
@@ -110,6 +114,7 @@ Everything the specification described is here, plus:
 pip install -r requirements.txt
 
 export PYTHONPATH=src
+python -m alocity_link.cli verify        # self-test the whole pipeline, ~1 second
 python -m alocity_link.cli init          # writes config.json and config.example.json
 python -m alocity_link.cli gui           # open the desktop application
 ```
@@ -134,7 +139,8 @@ On the target machine:
 
 ```powershell
 # 1. Copy the folder, e.g. to C:\AlocityLink
-# 2. Fill in Settings in AlocityLink.exe (or edit config.json)
+.\alocity-link.exe verify               # 19 self-checks, touching nothing real
+# 2. Fill in Settings in AlocityLink.exe (or edit config.json) — the wizard opens by itself
 .\alocity-link.exe check                 # proves the feed, the API, and the access group
 .\alocity-link.exe --once --dry-run      # a safe preview of a real cycle
 .\alocity-link.exe --once --live --limit 1   # one real resident — use your own details
@@ -150,6 +156,7 @@ alocity-link --once --live --limit 5       LIVE: creates up to 5 real users
 alocity-link --live                        LIVE: persistent loop, unbounded
 alocity-link                               whatever config.json says
 
+alocity-link verify                        self-test the whole pipeline against a built-in mock
 alocity-link check                         validate the configuration and prove connectivity
 alocity-link preview                       reconcile the waiting export, print what would happen
 alocity-link api                           the interactive endpoint tester
@@ -189,12 +196,13 @@ alocity_link/
 │  ├─ notifications.py     webhook and SMTP alerting, and the daily digest
 │  ├─ status_server.py     /health, /status, /metrics on localhost
 │  ├─ qr.py                member-number QR credentials
+│  ├─ selftest.py          the shipped self-test, against the in-process mock
 │  ├─ cli.py               the command line
 │  ├─ gui/                 the desktop application (PySide6)
 │  ├─ service/             the Windows Service wrapper and its install scripts
 │  ├─ branding/            palette and the generated application icon
 │  └─ tools/               the API tester and the mock Alocity API
-├─ tests/                  191 tests, fully mocked
+├─ tests/                  209 tests, fully mocked
 ├─ build/                  PyInstaller spec, build script, Inno Setup installer
 ├─ docs/                   installation, configuration, operations, developer, API
 └─ sample_data/            a sample vendor export

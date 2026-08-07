@@ -28,6 +28,28 @@ def set_app_root(root: str | os.PathLike[str] | None) -> None:
     _FORCED_ROOT = Path(root).resolve() if root is not None else None
 
 
+class temporary_app_root:  # noqa: N801 - used as a context manager, not a type
+    """Point the installation root somewhere else for the duration of a block.
+
+    Restores exactly what was there before — including "nothing was forced", which a plain
+    ``set_app_root(previous)`` cannot express and which would otherwise pin every later
+    lookup to whatever happened to be current.
+    """
+
+    def __init__(self, root: str | os.PathLike[str]) -> None:
+        self._root = root
+        self._previous: Path | None = None
+
+    def __enter__(self) -> Path:
+        self._previous = _FORCED_ROOT
+        set_app_root(self._root)
+        return app_root()
+
+    def __exit__(self, *exc_info: object) -> None:
+        global _FORCED_ROOT
+        _FORCED_ROOT = self._previous
+
+
 def is_frozen() -> bool:
     """True when running from a PyInstaller build rather than from source."""
     return bool(getattr(sys, "frozen", False))
